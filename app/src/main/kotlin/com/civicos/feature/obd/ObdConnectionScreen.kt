@@ -1,0 +1,221 @@
+package com.civicos.feature.obd
+
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.BluetoothSearching
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.civicos.core.common.TimeFormat
+import com.civicos.core.datastore.DataSourceMode
+import com.civicos.core.designsystem.CivicButton
+import com.civicos.core.designsystem.CivicCard
+import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.InfoBanner
+import com.civicos.core.designsystem.SectionTitle
+import com.civicos.core.designsystem.StatusPill
+import com.civicos.feature.dashboard.connectionLabel
+import com.civicos.feature.shell.VehicleUiState
+import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
+import com.civicos.vehicle.bluetooth.BluetoothPermissions
+import com.civicos.vehicle.obd.ObdLogEntry
+
+@Composable
+fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel = hiltViewModel()) {
+    val colors = CivicTheme.colors
+    val context = LocalContext.current
+    val bonded by viewModel.bonded.collectAsStateWithLifecycle()
+    val discovered by viewModel.discovered.collectAsStateWithLifecycle()
+    val scanning by viewModel.scanning.collectAsStateWithLifecycle()
+    val log by viewModel.log.collectAsStateWithLifecycle()
+    val supportedPids by viewModel.supportedPids.collectAsStateWithLifecycle()
+    var hasPermissions by remember { mutableStateOf(BluetoothPermissions.hasAll(context)) }
+    var btEnabled by remember { mutableStateOf(viewModel.bluetoothEnabled) }
+    val prefs = state.preferences
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        hasPermissions = BluetoothPermissions.hasAll(context)
+        viewModel.refreshBonded()
+    }
+    val enableLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        btEnabled = viewModel.bluetoothEnabled
+        viewModel.refreshBonded()
+    }
+    LaunchedEffect(hasPermissions) { if (hasPermissions) viewModel.refreshBonded() }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CivicCard(Modifier.weight(1.4f).fillMaxHeight()) {
+                SectionTitle("Conexión OBD2 (ELM327 Bluetooth)")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (prefs.dataSourceMode == DataSourceMode.SIMULATOR) "Fuente activa: simulador (datos NO reales)" else connectionLabel(state.connection),
+                    style = MaterialTheme.typography.titleMedium, color = colors.text,
+                )
+                Text(
+                    "Adaptador guardado: " + (prefs.obdAdapterAddress?.let { "${prefs.obdAdapterName ?: "Sin nombre"} · $it" } ?: "ninguno"),
+                    style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+                )
+                if (supportedPids.isNotEmpty()) {
+                    Text(
+                        "PIDs soportados (${supportedPids.size}): " + supportedPids.sorted().joinToString(" ") { "%02X".format(it) },
+                        style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH) {
+                        CivicButton("Reconectar", onClick = viewModel::reconnect, icon = Icons.Outlined.Refresh, enabled = prefs.obdAdapterAddress != null)
+                        CivicButton("Desconectar", onClick = viewModel::disconnect, icon = Icons.Outlined.LinkOff, outlined = true)
+                    }
+                    CivicButton(
+                        "Usar simulador", onClick = viewModel::useSimulator, icon = Icons.Outlined.Science, outlined = true,
+                        enabled = prefs.dataSourceMode != DataSourceMode.SIMULATOR,
+                    )
+                }
+            }
+            CivicCard(Modifier.weight(1f).fillMaxHeight()) {
+                SectionTitle("Seguridad")
+                Spacer(Modifier.height(6.dp))
+                InfoBanner("Sólo lectura: no se borran códigos ni se escribe en las ECU.", colors.success, Icons.Outlined.Security)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Empareje el adaptador desde los ajustes de Bluetooth de Android (PIN habitual 1234 o 0000) y desconéctelo cuando el vehículo quede apagado por mucho tiempo.",
+                    style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                )
+            }
+        }
+
+        if (state.isMovingWithRealData) {
+            InfoBanner("Vehículo en movimiento: la búsqueda de dispositivos se habilita con el vehículo detenido.", colors.warning, Icons.Outlined.Info)
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Adaptadores Bluetooth") {
+                if (scanning) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(20.dp).height(20.dp), color = colors.primary, strokeWidth = 2.dp)
+            }
+            Spacer(Modifier.height(8.dp))
+            when {
+                !viewModel.bluetoothSupported -> Text("Este equipo no tiene Bluetooth.", color = colors.danger)
+                !hasPermissions -> {
+                    Text("Civic OS necesita permiso de Bluetooth para buscar y conectar el adaptador.", color = colors.text)
+                    Spacer(Modifier.height(8.dp))
+                    CivicButton("Conceder permisos", onClick = { permissionLauncher.launch(BluetoothPermissions.required) }, icon = Icons.Outlined.Security)
+                }
+                !btEnabled -> {
+                    Text("El Bluetooth está apagado.", color = colors.text)
+                    Spacer(Modifier.height(8.dp))
+                    CivicButton("Encender Bluetooth", onClick = {
+                        runCatching { enableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) }
+                    }, icon = Icons.Outlined.Bluetooth)
+                }
+                else -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CivicButton(
+                            if (scanning) "Detener búsqueda" else "Buscar dispositivos",
+                            onClick = { if (scanning) viewModel.stopScan() else viewModel.startScan() },
+                            icon = Icons.Outlined.BluetoothSearching,
+                            enabled = !state.isMovingWithRealData,
+                        )
+                        CivicButton("Actualizar emparejados", onClick = viewModel::refreshBonded, icon = Icons.Outlined.Refresh, outlined = true)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("EMPAREJADOS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                    if (bonded.isEmpty()) Text("Ninguno", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
+                    bonded.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress) { viewModel.selectAdapter(it) } }
+                    val newDevices = discovered.filter { d -> bonded.none { it.address == d.address } }
+                    if (newDevices.isNotEmpty() || scanning) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("ENCONTRADOS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                        newDevices.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress) { viewModel.selectAdapter(it) } }
+                    }
+                }
+            }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Registro de comunicación (depuración)") {
+                CivicButton("Limpiar", onClick = viewModel::clearLog, icon = Icons.Outlined.DeleteSweep, outlined = true)
+            }
+            Spacer(Modifier.height(6.dp))
+            if (log.isEmpty()) Text("Sin actividad.", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.background).padding(8.dp),
+            ) {
+                log.takeLast(60).reversed().forEach { e ->
+                    val color = when (e.direction) {
+                        ObdLogEntry.Direction.TX -> colors.primary
+                        ObdLogEntry.Direction.RX -> colors.text
+                        ObdLogEntry.Direction.INFO -> colors.secondaryText
+                        ObdLogEntry.Direction.ERROR -> colors.danger
+                    }
+                    Text(
+                        "${TimeFormat.timeWithSeconds(e.timestampMs)} ${e.direction.symbol} ${e.text}" + (e.durationMs?.let { "  (${it} ms)" } ?: ""),
+                        color = color, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(device: BluetoothDeviceInfo, selected: Boolean, onClick: () -> Unit) {
+    val colors = CivicTheme.colors
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(Icons.Outlined.Bluetooth, null, tint = if (selected) colors.primary else colors.secondaryText)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(device.name ?: "Dispositivo sin nombre", style = MaterialTheme.typography.titleMedium, color = colors.text)
+            Text(device.address, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+        }
+        if (device.looksLikeObdAdapter) StatusPill("POSIBLE OBD2", colors.primary)
+        if (selected) {
+            Spacer(Modifier.width(6.dp))
+            StatusPill("SELECCIONADO", colors.success)
+        }
+    }
+}

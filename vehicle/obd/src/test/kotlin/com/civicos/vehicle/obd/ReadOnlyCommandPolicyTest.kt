@@ -1,0 +1,26 @@
+package com.civicos.vehicle.obd
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ReadOnlyCommandPolicyTest {
+    @Test
+    fun `read commands are allowed`() {
+        listOf("010C", "0100", "03", "07", "0A", "0902", "ATZ", "ATE0", "ATSP0", "ATRV", "ATDPN", "ATST32").forEach {
+            assertTrue("$it debería permitirse", ReadOnlyCommandPolicy.isAllowed(it))
+        }
+    }
+
+    @Test
+    fun `clear codes and write services are blocked`() {
+        listOf("04", "0400", "08", "2E1234FF", "2F", "31", "3B", "1003", "27", "ATMA", "ATPP", "", "HELLO").forEach {
+            assertFalse("$it debería bloquearse", ReadOnlyCommandPolicy.isAllowed(it))
+        }
+    }
+
+    @Test(expected = ForbiddenCommandException::class)
+    fun `requireAllowed throws on mode 04`() {
+        ReadOnlyCommandPolicy.requireAllowed("04")
+    }
+}

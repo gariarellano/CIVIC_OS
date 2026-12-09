@@ -1,0 +1,34 @@
+package com.civicos.vehicle.obd
+
+/**
+ * Política de seguridad: Civic OS sólo envía comandos de lectura.
+ * Se bloquean el borrado de códigos (modo 04), pruebas de control (modo 08)
+ * y cualquier servicio UDS de escritura, rutina o control de sesión.
+ */
+object ReadOnlyCommandPolicy {
+    /** Modos OBD2 permitidos: datos actuales, freeze frame, DTC y datos del vehículo. */
+    private val allowedObdModes = setOf("01", "02", "03", "07", "09", "0A")
+
+    /** Comandos AT de configuración del propio adaptador que son seguros. */
+    private val allowedAtCommands = listOf(
+        Regex("^ATZ$"), Regex("^ATWS$"), Regex("^ATI$"), Regex("^AT@1$"),
+        Regex("^ATE[01]$"), Regex("^ATL[01]$"), Regex("^ATS[01]$"), Regex("^ATH[01]$"),
+        Regex("^ATSP[0-9A-C]$"), Regex("^ATDPN?$"), Regex("^ATRV$"), Regex("^ATAT[0-2]$"),
+        Regex("^ATST[0-9A-F]{2}$"), Regex("^ATD$"), Regex("^ATPC$"),
+    )
+
+    fun isAllowed(command: String): Boolean {
+        val normalized = command.trim().uppercase().replace(" ", "")
+        if (normalized.isEmpty()) return false
+        if (normalized.startsWith("AT")) return allowedAtCommands.any { it.matches(normalized) }
+        if (!normalized.matches(Regex("^[0-9A-F]+$")) || normalized.length < 2) return false
+        return normalized.substring(0, 2) in allowedObdModes
+    }
+
+    fun requireAllowed(command: String) {
+        if (!isAllowed(command)) throw ForbiddenCommandException(command)
+    }
+}
+
+class ForbiddenCommandException(command: String) :
+    SecurityException("Comando bloqueado por la política de sólo lectura: $command")

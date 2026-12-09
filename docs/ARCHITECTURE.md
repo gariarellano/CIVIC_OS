@@ -1,0 +1,41 @@
+# Arquitectura y decisiones técnicas
+
+## Capas
+```
+UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
+                                                        ├─ VehicleDataSource (interfaz común)
+                                                        │   ├─ SimulatedVehicleDataSource  (vehicle:simulator)
+                                                        │   └─ ObdVehicleDataSource        (vehicle:obd)
+                                                        │        └─ Elm327Connection → ObdTransport
+                                                        │                               └─ BluetoothClassicTransport (app)
+                                                        ├─ Room (historial DTC, voltaje, anomalías)
+                                                        └─ DataStore (preferencias)
+```
+
+## Decisiones
+1. **Modularización mínima.** Sólo tres módulos Kotlin puros además de `:app`. La lógica crítica
+   (protocolo, simulador, reglas) se prueba en la JVM sin emulador. El resto de carpetas de la
+   especificación (`core/designsystem`, `feature/*`, etc.) existen como paquetes dentro de `:app`
+   y pueden extraerse a módulos cuando crezcan.
+2. **Una sola interfaz de datos** (`VehicleDataSource`) para simulador y OBD2 real. La UI no sabe
+   de dónde vienen los datos, pero cada `VehicleSnapshot` lleva su `DataSourceType`.
+3. **`null` = N/D.** Ningún campo tiene valor por defecto que parezca real.
+4. **Cola de comandos** con `Mutex` justo (FIFO): un solo comando en vuelo, orden de llegada.
+   Las lecturas Bluetooth consultan `available()` para que `withTimeout` pueda cancelar.
+5. **Política de sólo lectura** (`ReadOnlyCommandPolicy`) aplicada dentro de `Elm327Connection`:
+   un comando prohibido lanza excepción antes de tocar el transporte.
+6. **Consulta en dos velocidades**: RPM/velocidad/acelerador/carga cada ciclo (250 ms por defecto);
+   temperaturas, combustible, voltaje, MAF, ajustes, 0101 y ATRV cada 8 ciclos.
+7. **Datos obsoletos**: si la última actualización tiene más de 5 s se muestra «DATOS OBSOLETOS».
+   Al perder la conexión se conservan los últimos valores pero ya no se refresca la marca de tiempo.
+8. **Restricción en movimiento**: con datos reales y > 8 km/h se deshabilitan acciones complejas
+   (búsqueda Bluetooth). Con el simulador se permite la pantalla de desarrollador.
+9. **Carga variable Honda**: `BatteryHealthEvaluator` clasifica 12.3–13.2 V con motor encendido
+   como «carga variable», no como falla.
+10. **Sin dependencias de gráficas**: gráficas y medidores dibujados con `Canvas`.
+11. **Ilustración 2D** del vehículo con `Canvas`; `VehicleVisualRenderer` reserva el punto de
+    extensión para un modelo GLB/GLTF.
+12. **Pantalla inmersiva y horizontal** (`sensorLandscape`). El filtro HOME para usarse como
+    launcher se añadirá en la fase 2.
+13. Room con `exportSchema = false` en la v1; se habilitará la exportación de esquemas antes de la
+    primera migración.

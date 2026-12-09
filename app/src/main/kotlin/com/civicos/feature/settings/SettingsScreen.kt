@@ -1,0 +1,113 @@
+package com.civicos.feature.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.DeveloperMode
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.civicos.BuildConfig
+import com.civicos.core.datastore.DataSourceMode
+import com.civicos.core.datastore.ThemeMode
+import com.civicos.core.datastore.UserPreferences
+import com.civicos.core.designsystem.CivicButton
+import com.civicos.core.designsystem.CivicCard
+import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.OptionSelector
+import com.civicos.core.designsystem.SectionTitle
+import com.civicos.core.designsystem.SettingRow
+import com.civicos.core.designsystem.SwitchRow
+import com.civicos.core.model.DistanceUnit
+import com.civicos.core.model.PressureUnit
+import com.civicos.core.model.SpeedUnit
+import com.civicos.core.model.TemperatureUnit
+
+@Composable
+fun SettingsScreen(
+    onOpenObd: () -> Unit,
+    onOpenDeveloper: () -> Unit,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val colors = CivicTheme.colors
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val units = prefs.units
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Unidades")
+            SettingRow("Velocidad") {
+                OptionSelector(SpeedUnit.entries, units.speed, { it.symbol }, viewModel::setSpeedUnit)
+            }
+            SettingRow("Temperatura") {
+                OptionSelector(TemperatureUnit.entries, units.temperature, { it.symbol }, viewModel::setTemperatureUnit)
+            }
+            SettingRow("Presión de neumáticos") {
+                OptionSelector(PressureUnit.entries, units.pressure, { it.symbol }, viewModel::setPressureUnit)
+            }
+            SettingRow("Distancia") {
+                OptionSelector(DistanceUnit.entries, units.distance, { it.symbol }, viewModel::setDistanceUnit)
+            }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Apariencia")
+            SettingRow("Tema", subtitle = "Modo nocturno (oscuro) o diurno (claro)") {
+                OptionSelector(ThemeMode.entries, prefs.themeMode, { it.label }, viewModel::setThemeMode)
+            }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Fuente de datos")
+            SettingRow(
+                "Origen de los datos del vehículo",
+                subtitle = "Los datos simulados se identifican siempre con la etiqueta DATOS SIMULADOS",
+            ) {
+                OptionSelector(DataSourceMode.entries, prefs.dataSourceMode, { it.label }, viewModel::setDataSourceMode)
+            }
+            if (prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH && prefs.obdAdapterAddress == null) {
+                Text("Seleccione un adaptador en Conexión OBD2.", color = colors.warning, style = MaterialTheme.typography.bodyMedium)
+            }
+            SettingRow("Frecuencia de consulta OBD2", subtitle = "RPM y velocidad; los demás PIDs se consultan con menor frecuencia") {
+                OptionSelector(UserPreferences.POLL_OPTIONS_MS, prefs.obdFastPollMs, { "$it ms" }, viewModel::setFastPoll)
+            }
+            SwitchRow("Reconexión automática", prefs.obdAutoReconnect, viewModel::setAutoReconnect, subtitle = "Reintenta con espera creciente hasta 30 s")
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CivicButton("Conexión OBD2", onClick = onOpenObd, icon = Icons.Outlined.Bluetooth)
+                CivicButton("Simulador / desarrollador", onClick = onOpenDeveloper, icon = Icons.Outlined.DeveloperMode, outlined = true)
+            }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Alertas")
+            SettingRow("Voltaje bajo con motor apagado", subtitle = "Con el motor encendido se considera la carga variable de Honda") {
+                OptionSelector(UserPreferences.LOW_VOLTAGE_OPTIONS, prefs.lowVoltageAlert, { "$it V" }, viewModel::setLowVoltageAlert)
+            }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Acerca de")
+            Text("Civic OS ${BuildConfig.VERSION_NAME} · Fase 1 (MVP)", style = MaterialTheme.typography.titleMedium, color = colors.text)
+            Text("Honda Civic LX 2013 · 1.8 L R18Z1 · Automático 5 velocidades", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "Pendiente: navegación, música, cámaras, asistente CIVIC AI, aplicaciones/launcher, historial de viajes, automatizaciones, MQTT y servidor remoto, TPMS real, investigación CAN Bus. Consulte ROADMAP.md.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+            )
+        }
+    }
+}

@@ -1,0 +1,215 @@
+package com.civicos.vehicle.obd
+
+import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.DataSourceType
+import com.civicos.core.model.DiagnosticTroubleCode
+import com.civicos.core.model.DtcKind
+import com.civicos.core.model.DtcReadResult
+import com.civicos.core.model.RangeEstimator
+import com.civicos.core.model.VehicleDataSource
+import com.civicos.core.model.VehicleSnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class ObdPollingConfig(
+    /** Intervalo para RPM, velocidad, acelerador y carga. */
+    val fastIntervalMs: Long = 250L,
+    /** Cada cuántos ciclos rápidos se consultan los PIDs lentos (temperaturas, combustible...). */
+    val slowEveryNCycles: Int = 8,
+    val autoReconnect: Boolean = true,
+    val maxConsecutiveFailures: Int = 3,
+    val maxReconnectDelayMs: Long = 30_000L,
+)
+
+/**
+ * Fuente de datos real basada en un ELM327. Sólo consulta los PIDs que el
+ * vehículo declaró soportar; lo demás queda como N/D.
+ */
+class ObdVehicleDataSource(
+    private val transportFactory: () -> ObdTransport,
+    private val scope: CoroutineScope,
+    private val config: ObdPollingConfig = ObdPollingConfig(),
+    val log: ObdCommunicationLog = ObdCommunicationLog(),
+    private val clock: () -> Long = System::currentTimeMillis,
+) : VehicleDataSource {
+
+    override val type: DataSourceType = DataSourceType.OBD_BLUETOOTH
+
+    private val _snapshot = MutableStateFlow(VehicleSnapshot.EMPTY)
+    override val snapshot: StateFlow<VehicleSnapshot> = _snapshot.asStateFlow()
+
+    private val _connectionState = MutableStateFlow<ConnectionState>(ConnectionState.Disconnected)
+    override val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _supportedPids = MutableStateFlow<Set<Int>>(emptySet())
+    val supportedPids: StateFlow<Set<Int>> = _supportedPids.asStateFlow()
+
+    private var job: Job? = null
+    @Volatile private var connection: Elm327Connection? = null
+
+    val fastPids = listOf(
+        StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED,
+        StandardPid.THROTTLE_POSITION, StandardPid.ENGINE_LOAD,
+    )
+    val slowPids = listOf(
+        StandardPid.COOLANT_TEMP, StandardPid.INTAKE_AIR_TEMP, StandardPid.INTAKE_MANIFOLD_PRESSURE,
+        StandardPid.FUEL_LEVEL, StandardPid.CONTROL_MODULE_VOLTAGE, StandardPid.MAF_AIR_FLOW,
+        StandardPid.ENGINE_OIL_TEMP, StandardPid.SHORT_TERM_FUEL_TRIM_B1, StandardPid.LONG_TERM_FUEL_TRIM_B1,
+    )
+
+    override suspend fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch { runLoop() }
+    }
+
+    override suspend fun stop() {
+        job?.cancel()
+        job = null
+        connection?.close()
+        connection = null
+        _connectionState.value = ConnectionState.Disconnected
+        _snapshot.value = VehicleSnapshot.EMPTY
+    }
+
+    private suspend fun runLoop() {
+        var attempt = 0
+        while (currentCoroutineContext().isActive) {
+            attempt++
+            val transport = transportFactory()
+            val conn = Elm327Connection(transport, log, clock)
+            try {
+                _connectionState.value = ConnectionState.Connecting(transport.description, attempt)
+                transport.open()
+                connection = conn
+                val protocol = conn.initialize { step -> _connectionState.value = ConnectionState.Initializing(step) }
+                _connectionState.value = ConnectionState.Initializing("Detectando PIDs soportados")
+                _supportedPids.value = conn.detectSupportedPids()
+                _connectionState.value = ConnectionState.Connected(
+                    description = transport.description,
+                    protocol = protocol?.label,
+                )
+                attempt = 0
+                pollUntilFailure(conn)
+            } catch (e: CancellationException) {
+                conn.close()
+                throw e
+            } catch (e: Exception) {
+                log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, e.message ?: e.toString()))
+                _connectionState.value = ConnectionState.Failed(e.message ?: "Error de comunicación")
+            }
+            conn.close()
+            connection = null
+            markStale()
+            if (!config.autoReconnect) return
+            val backoff = (2_000L shl (attempt - 1).coerceIn(0, 4)).coerceAtMost(config.maxReconnectDelayMs)
+            _connectionState.value = ConnectionState.Reconnecting(attempt, backoff)
+            delay(backoff)
+        }
+    }
+
+    /** Conserva los últimos valores pero sin refrescar la marca de tiempo: la UI los mostrará como obsoletos. */
+    private fun markStale() {
+        _snapshot.update { it.copy(source = DataSourceType.OBD_BLUETOOTH) }
+    }
+
+    private suspend fun pollUntilFailure(conn: Elm327Connection) {
+        var cycle = 0
+        var consecutiveFailures = 0
+        val supported = _supportedPids.value
+        while (true) {
+            val pids = buildList {
+                addAll(fastPids.filter { it.pidNumber in supported })
+                if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
+            }
+            for (pid in pids) {
+                val response = conn.execute(pid.command)
+                if (response is Elm327Response.Timeout || response is Elm327Response.Error) {
+                    consecutiveFailures++
+                    if (consecutiveFailures >= config.maxConsecutiveFailures) {
+                        throw ObdTransportException("Se perdió la comunicación con el adaptador")
+                    }
+                    continue
+                }
+                consecutiveFailures = 0
+                Elm327ResponseParser.decodePid(response, pid)?.let { applyValue(pid, it) }
+            }
+            if (cycle % config.slowEveryNCycles == 0) pollSlowExtras(conn, supported)
+            cycle++
+            delay(config.fastIntervalMs)
+        }
+    }
+
+    private suspend fun pollSlowExtras(conn: Elm327Connection, supported: Set<Int>) {
+        if (0x01 in supported) {
+            Elm327ResponseParser.parseMonitorStatus(conn.execute("0101"))?.let { status ->
+                _snapshot.update {
+                    it.copy(checkEngineOn = status.milOn, reportedDtcCount = status.dtcCount, timestampMs = clock())
+                }
+            }
+        }
+        // Voltaje medido por el adaptador en el pin 16 del conector OBD2.
+        Elm327ResponseParser.parseAdapterVoltage(conn.execute("ATRV"))?.let { v ->
+            _snapshot.update { it.copy(adapterVoltage = v, timestampMs = clock()) }
+        }
+    }
+
+    private fun applyValue(pid: StandardPid, value: Double) {
+        _snapshot.update { s ->
+            val updated = when (pid) {
+                StandardPid.ENGINE_RPM -> s.copy(rpm = value, engineRunning = value > 300.0)
+                StandardPid.VEHICLE_SPEED -> s.copy(speedKmh = value)
+                StandardPid.THROTTLE_POSITION -> s.copy(throttlePercent = value)
+                StandardPid.ENGINE_LOAD -> s.copy(engineLoadPercent = value)
+                StandardPid.COOLANT_TEMP -> s.copy(coolantTempC = value)
+                StandardPid.INTAKE_AIR_TEMP -> s.copy(intakeAirTempC = value)
+                StandardPid.INTAKE_MANIFOLD_PRESSURE -> s.copy(manifoldPressureKpa = value)
+                StandardPid.FUEL_LEVEL -> s.copy(fuelLevelPercent = value)
+                StandardPid.CONTROL_MODULE_VOLTAGE -> s.copy(controlModuleVoltage = value)
+                StandardPid.MAF_AIR_FLOW -> s.copy(
+                    mafGramsPerSecond = value,
+                    fuelRateLitersPerHour = RangeEstimator.fuelRateFromMaf(value),
+                )
+                StandardPid.ENGINE_OIL_TEMP -> s.copy(oilTempC = value)
+                StandardPid.SHORT_TERM_FUEL_TRIM_B1 -> s.copy(shortTermFuelTrimPercent = value)
+                StandardPid.LONG_TERM_FUEL_TRIM_B1 -> s.copy(longTermFuelTrimPercent = value)
+            }
+            updated.copy(source = DataSourceType.OBD_BLUETOOTH, timestampMs = clock())
+        }
+    }
+
+    override suspend fun readTroubleCodes(): DtcReadResult {
+        val conn = connection
+        if (conn == null || !_connectionState.value.isConnected) {
+            return DtcReadResult(
+                codes = emptyList(),
+                errorMessage = "Sin conexión con el adaptador OBD2",
+                source = type,
+                timestampMs = clock(),
+            )
+        }
+        val isCan = conn.protocol?.isCan ?: true
+        val codes = mutableListOf<DiagnosticTroubleCode>()
+        val unsupported = mutableSetOf<DtcKind>()
+        var error: String? = null
+        for (kind in DtcKind.entries) {
+            when (val response = conn.execute(kind.obdMode, timeoutMs = 3_000L)) {
+                is Elm327Response.Data -> codes += Elm327ResponseParser.parseTroubleCodes(response, kind, isCan)
+                Elm327Response.NoData -> Unit // Sin códigos de este tipo.
+                is Elm327Response.Error ->
+                    if (response.type == Elm327ErrorType.UNKNOWN_COMMAND) unsupported += kind
+                    else error = response.type.description
+                is Elm327Response.Timeout -> error = "Tiempo agotado leyendo códigos ${kind.label.lowercase()}"
+            }
+        }
+        return DtcReadResult(codes, unsupported, error, type, clock())
+    }
+}

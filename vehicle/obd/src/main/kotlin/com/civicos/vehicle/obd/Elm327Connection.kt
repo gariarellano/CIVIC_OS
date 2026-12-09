@@ -1,0 +1,124 @@
+package com.civicos.vehicle.obd
+
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+
+/**
+ * Sesión de comandos con un ELM327.
+ *
+ * - Cola de comandos: un [Mutex] justo (FIFO) garantiza que sólo un comando
+ *   esté en vuelo y que se atiendan en orden de llegada.
+ * - Control de tiempos de espera por comando.
+ * - Toda orden pasa por [ReadOnlyCommandPolicy] antes de enviarse.
+ * - Cada intercambio se registra en [ObdCommunicationLog].
+ */
+class Elm327Connection(
+    private val transport: ObdTransport,
+    private val log: ObdCommunicationLog,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val queue = Mutex()
+    private val readBuffer = ByteArray(512)
+
+    var protocol: Elm327Protocol? = null
+        private set
+    var adapterVersion: String? = null
+        private set
+
+    val isOpen: Boolean get() = transport.isOpen
+
+    suspend fun execute(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
+        val normalized = command.trim().uppercase()
+        ReadOnlyCommandPolicy.requireAllowed(normalized)
+        return queue.withLock {
+            val started = clock()
+            log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
+            try {
+                transport.clearInput()
+                transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
+                val raw = withTimeout(timeoutMs) { readUntilPrompt() }
+                val elapsed = clock() - started
+                log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.RX, raw.trim().replace("\r", " | "), elapsed))
+                Elm327ResponseParser.parse(raw, normalized)
+            } catch (e: TimeoutCancellationException) {
+                log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
+                Elm327Response.Timeout(normalized, timeoutMs)
+            }
+        }
+    }
+
+    private suspend fun readUntilPrompt(): String {
+        val sb = StringBuilder()
+        while (true) {
+            val count = transport.read(readBuffer)
+            if (count < 0) throw ObdTransportException("El adaptador cerró la conexión")
+            if (count == 0) continue
+            sb.append(String(readBuffer, 0, count, Charsets.US_ASCII))
+            if (sb.contains('>')) return sb.substring(0, sb.indexOf(">"))
+        }
+    }
+
+    /**
+     * Secuencia de inicialización estándar. Devuelve el protocolo detectado.
+     * Lanza [ObdTransportException] si el adaptador o la ECU no responden.
+     */
+    suspend fun initialize(onStep: (String) -> Unit = {}): Elm327Protocol? {
+        onStep("Reiniciando adaptador (ATZ)")
+        val reset = execute("ATZ", RESET_TIMEOUT_MS)
+        if (reset is Elm327Response.Timeout) throw ObdTransportException("El adaptador no respondió a ATZ")
+        adapterVersion = (reset as? Elm327Response.Data)?.lines?.firstOrNull { it.contains("ELM") }
+
+        for ((cmd, step) in listOf(
+            "ATE0" to "Desactivando eco",
+            "ATL0" to "Desactivando saltos de línea",
+            "ATS0" to "Desactivando espacios",
+            "ATH0" to "Desactivando encabezados",
+            "ATAT1" to "Tiempos adaptativos",
+            "ATSP0" to "Protocolo automático",
+        )) {
+            onStep(step)
+            val r = execute(cmd)
+            if (r is Elm327Response.Timeout) throw ObdTransportException("Sin respuesta a $cmd")
+        }
+
+        onStep("Buscando protocolo del vehículo (0100)")
+        when (val probe = execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS)) {
+            is Elm327Response.Data -> Unit
+            is Elm327Response.Error -> throw ObdTransportException(probe.type.description)
+            Elm327Response.NoData -> throw ObdTransportException("La ECU no respondió (¿encendido en ON?)")
+            is Elm327Response.Timeout -> throw ObdTransportException("Tiempo agotado buscando protocolo")
+        }
+
+        onStep("Consultando protocolo (ATDPN)")
+        val dpn = execute("ATDPN") as? Elm327Response.Data
+        protocol = dpn?.lines?.firstOrNull()?.let { Elm327Protocol.fromDpn(it) }
+        return protocol
+    }
+
+    /** Consulta 0100/0120/0140 encadenadas y devuelve los PIDs soportados por el vehículo. */
+    suspend fun detectSupportedPids(): Set<Int> {
+        val supported = mutableSetOf<Int>()
+        var base = 0x00
+        while (base <= 0x40) {
+            val command = "01" + base.toString(16).uppercase().padStart(2, '0')
+            val pids = Elm327ResponseParser.parseSupportedPids(execute(command), base)
+            supported += pids
+            // El último bit de cada bloque indica si existe el siguiente bloque.
+            if ((base + 0x20) !in pids) break
+            base += 0x20
+        }
+        return supported
+    }
+
+    suspend fun close() {
+        runCatching { transport.close() }
+    }
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MS = 1_500L
+        const val RESET_TIMEOUT_MS = 4_000L
+        const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
+    }
+}
