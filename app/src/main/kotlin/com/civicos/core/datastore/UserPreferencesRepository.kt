@@ -72,6 +72,10 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setObdAdapter(address: String, name: String?) = dataStore.edit {
         it[Keys.obdAddress] = address
-        if (name != null) it[Keys.obdName] = name else it.remove(Keys.obdName)
+        if (name != null) {
+            it[Keys.obdName] = name
+        } else {
+            it.remove(Keys.obdName)
+        }
     }
 }
