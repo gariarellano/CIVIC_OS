@@ -32,20 +32,44 @@ class Elm327Connection(
     suspend fun execute(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
         val normalized = command.trim().uppercase()
         ReadOnlyCommandPolicy.requireAllowed(normalized)
+        return queue.withLock { executeLocked(normalized, timeoutMs) }
+    }
+
+    /**
+     * Envía [command] a una ECU concreta (encabezado CAN 11 bits, p. ej. 7E0)
+     * y al terminar restaura el encabezado funcional 7DF. Todo ocurre dentro
+     * de la misma reserva de la cola, así el sondeo normal nunca ve el
+     * encabezado cambiado.
+     */
+    suspend fun executeWithHeader(header: String, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
+        val setHeader = "ATSH" + header.trim().uppercase()
+        val normalized = command.trim().uppercase()
+        ReadOnlyCommandPolicy.requireAllowed(setHeader)
+        ReadOnlyCommandPolicy.requireAllowed(normalized)
         return queue.withLock {
-            val started = clock()
-            log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
+            val headerResponse = executeLocked(setHeader, DEFAULT_TIMEOUT_MS)
+            if (headerResponse !is Elm327Response.Data) return@withLock headerResponse
             try {
-                transport.clearInput()
-                transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
-                val raw = withTimeout(timeoutMs) { readUntilPrompt() }
-                val elapsed = clock() - started
-                log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.RX, raw.trim().replace("\r", " | "), elapsed))
-                Elm327ResponseParser.parse(raw, normalized)
-            } catch (e: TimeoutCancellationException) {
-                log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
-                Elm327Response.Timeout(normalized, timeoutMs)
+                executeLocked(normalized, timeoutMs)
+            } finally {
+                executeLocked("ATSH$FUNCTIONAL_HEADER", DEFAULT_TIMEOUT_MS)
             }
+        }
+    }
+
+    private suspend fun executeLocked(normalized: String, timeoutMs: Long): Elm327Response {
+        val started = clock()
+        log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
+        return try {
+            transport.clearInput()
+            transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
+            val raw = withTimeout(timeoutMs) { readUntilPrompt() }
+            val elapsed = clock() - started
+            log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.RX, raw.trim().replace("\r", " | "), elapsed))
+            Elm327ResponseParser.parse(raw, normalized)
+        } catch (e: TimeoutCancellationException) {
+            log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
+            Elm327Response.Timeout(normalized, timeoutMs)
         }
     }
 
@@ -120,5 +144,6 @@ class Elm327Connection(
         const val DEFAULT_TIMEOUT_MS = 1_500L
         const val RESET_TIMEOUT_MS = 4_000L
         const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
+        const val FUNCTIONAL_HEADER = "7DF"
     }
 }

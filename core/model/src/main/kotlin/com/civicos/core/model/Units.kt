@@ -70,6 +70,27 @@ object UnitFormatter {
 
     fun rpm(value: Double?): String = value?.roundToInt()?.toString() ?: NOT_AVAILABLE
 
+    /** Unidad de rendimiento: km/L con kilómetros, mpg (EE. UU.) con millas. */
+    fun economyUnit(unit: DistanceUnit): String = if (unit == DistanceUnit.KILOMETERS) "km/L" else "mpg"
+
+    fun economy(kmPerLiter: Double?, unit: DistanceUnit): String = kmPerLiter?.let {
+        val v = if (unit == DistanceUnit.KILOMETERS) it else it * 2.352145
+        String.format(locale, "%.1f", v)
+    } ?: NOT_AVAILABLE
+
+    /** Duración legible: "45 s", "12 min", "1 h 05 min". */
+    fun duration(ms: Long?): String {
+        if (ms == null || ms < 0) return NOT_AVAILABLE
+        val totalSeconds = ms / 1000
+        val h = totalSeconds / 3600
+        val m = (totalSeconds % 3600) / 60
+        return when {
+            h > 0 -> String.format(locale, "%d h %02d min", h, m)
+            m > 0 -> "$m min"
+            else -> "$totalSeconds s"
+        }
+    }
+
     fun decimal(value: Double?, decimals: Int = 1, suffix: String = ""): String =
         value?.let { String.format(locale, "%.${decimals}f", it) + suffix } ?: NOT_AVAILABLE
 }

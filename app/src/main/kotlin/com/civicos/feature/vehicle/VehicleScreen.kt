@@ -17,7 +17,9 @@ import com.civicos.feature.battery.BatteryScreen
 import com.civicos.feature.diagnostics.DiagnosticsScreen
 import com.civicos.feature.shell.VehicleTab
 import com.civicos.feature.shell.VehicleUiState
-import com.civicos.feature.tires.TiresScreen
+import com.civicos.feature.honda.HondaDataScreen
+import com.civicos.feature.performance.PerformanceScreen
+import com.civicos.feature.trips.TripsScreen
 
 @Composable
 fun VehicleScreen(state: VehicleUiState, initialTab: VehicleTab) {
@@ -34,7 +36,9 @@ fun VehicleScreen(state: VehicleUiState, initialTab: VehicleTab) {
         when (tab) {
             VehicleTab.DIAGNOSTICS -> DiagnosticsScreen(state)
             VehicleTab.BATTERY -> BatteryScreen(state)
-            VehicleTab.TIRES -> TiresScreen(state)
+            VehicleTab.TRIPS -> TripsScreen(state)
+            VehicleTab.HONDA -> HondaDataScreen(state)
+            VehicleTab.PERFORMANCE -> PerformanceScreen(state)
         }
     }
 }

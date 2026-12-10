@@ -59,10 +59,12 @@ class ObdVehicleDataSource(
     val fastPids = listOf(
         StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED,
         StandardPid.THROTTLE_POSITION, StandardPid.ENGINE_LOAD,
+        // El MAF va en el ciclo rápido para que el consumo instantáneo siga a la velocidad.
+        StandardPid.MAF_AIR_FLOW,
     )
     val slowPids = listOf(
         StandardPid.COOLANT_TEMP, StandardPid.INTAKE_AIR_TEMP, StandardPid.INTAKE_MANIFOLD_PRESSURE,
-        StandardPid.FUEL_LEVEL, StandardPid.CONTROL_MODULE_VOLTAGE, StandardPid.MAF_AIR_FLOW,
+        StandardPid.FUEL_LEVEL, StandardPid.CONTROL_MODULE_VOLTAGE,
         StandardPid.ENGINE_OIL_TEMP, StandardPid.SHORT_TERM_FUEL_TRIM_B1, StandardPid.LONG_TERM_FUEL_TRIM_B1,
     )
 
@@ -186,6 +188,29 @@ class ObdVehicleDataSource(
         }
     }
 
+    /**
+     * Lee un dato propio del fabricante (servicio 0x22, sólo lectura).
+     * Con [target] físico se cambia el encabezado sólo para esta consulta.
+     */
+    suspend fun readEnhanced(target: EcuTarget, did: Int): EnhancedReadResult {
+        val conn = connection
+        if (conn == null || !_connectionState.value.isConnected) {
+            return EnhancedReadResult.Failure("Sin conexión con el adaptador OBD2")
+        }
+        val command = "22" + did.toString(16).uppercase().padStart(4, '0')
+        val header = target.header
+        val response = if (header == null) {
+            conn.execute(command, ENHANCED_TIMEOUT_MS)
+        } else {
+            val protocol = conn.protocol
+            if (protocol != Elm327Protocol.ISO_15765_4_CAN_11_500 && protocol != Elm327Protocol.ISO_15765_4_CAN_11_250) {
+                return EnhancedReadResult.Failure("La consulta por ECU sólo está disponible en CAN de 11 bits")
+            }
+            conn.executeWithHeader(header, command, ENHANCED_TIMEOUT_MS)
+        }
+        return EnhancedResponseParser.parse(response, did)
+    }
+
     override suspend fun readTroubleCodes(): DtcReadResult {
         val conn = connection
         if (conn == null || !_connectionState.value.isConnected) {
@@ -211,5 +236,9 @@ class ObdVehicleDataSource(
             }
         }
         return DtcReadResult(codes, unsupported, error, type, clock())
+    }
+
+    companion object {
+        const val ENHANCED_TIMEOUT_MS = 2_000L
     }
 }

@@ -4,13 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.core.datastore.UserPreferences
 import com.civicos.core.model.ConnectionState
-import com.civicos.core.model.TireReading
-import com.civicos.core.model.TpmsSourceType
+import com.civicos.core.model.TripStats
 import com.civicos.core.model.VehicleSnapshot
 import com.civicos.core.model.VehicleWarning
 import com.civicos.data.BatterySessionStats
 import com.civicos.data.SystemStatus
 import com.civicos.data.SystemStatusMonitor
+import com.civicos.data.TripRecorder
 import com.civicos.data.VehicleRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,8 +24,10 @@ data class VehicleUiState(
     val snapshot: VehicleSnapshot = VehicleSnapshot.EMPTY,
     val preferences: UserPreferences = UserPreferences.DEFAULT,
     val connection: ConnectionState = ConnectionState.Disconnected,
-    val tires: List<TireReading> = emptyList(),
-    val tpmsSource: TpmsSourceType? = null,
+    /** Viaje en curso (null si no hay). */
+    val currentTrip: TripStats? = null,
+    /** Consumo personal en L/100 km según tus viajes; null si aún no hay suficientes datos. */
+    val personalLitersPer100Km: Double? = null,
     val warnings: Set<VehicleWarning> = emptySet(),
     val system: SystemStatus = SystemStatus(),
     val battery: BatterySessionStats = BatterySessionStats(),
@@ -49,16 +51,17 @@ data class VehicleUiState(
 class VehicleViewModel @Inject constructor(
     repository: VehicleRepository,
     systemStatusMonitor: SystemStatusMonitor,
+    trips: TripRecorder,
 ) : ViewModel() {
 
     private val vehicle = combine(
         repository.snapshot,
         repository.preferences,
         repository.connectionState,
-        repository.tires,
-        repository.tpmsSource,
-    ) { snapshot, prefs, connection, tires, tpms ->
-        VehicleUiState(snapshot = snapshot, preferences = prefs, connection = connection, tires = tires, tpmsSource = tpms)
+        trips.currentTrip,
+        trips.personalLitersPer100Km,
+    ) { snapshot, prefs, connection, trip, personal ->
+        VehicleUiState(snapshot = snapshot, preferences = prefs, connection = connection, currentTrip = trip, personalLitersPer100Km = personal)
     }
 
     val uiState: StateFlow<VehicleUiState> = combine(

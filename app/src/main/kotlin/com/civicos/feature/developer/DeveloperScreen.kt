@@ -38,7 +38,6 @@ import com.civicos.core.designsystem.StatusPill
 import com.civicos.core.designsystem.SwitchRow
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.GearPosition
-import com.civicos.core.model.TirePosition
 import com.civicos.feature.shell.VehicleUiState
 import kotlin.math.roundToInt
 
@@ -113,17 +112,6 @@ fun DeveloperScreen(state: VehicleUiState, viewModel: DeveloperViewModel = hiltV
                 "Temperatura exterior", ((c.outsideTempC + 10) / 55).toFloat(),
                 { viewModel.setOutsideTemp(it * 55 - 10) }, "${c.outsideTempC.roundToInt()} °C",
             )
-        }
-
-        CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Presión de neumáticos (PSI)")
-            TirePosition.entries.forEach { pos ->
-                val override = c.tirePressureOverridesPsi[pos]
-                SwitchRow("${pos.label}: fijar presión", override != null, { on -> viewModel.setTirePressure(pos, if (on) 32f else null) })
-                if (override != null) {
-                    LabeledSlider(pos.shortLabel, ((override - 15) / 30).toFloat(), { viewModel.setTirePressure(pos, it * 30 + 15) }, "${"%.1f".format(override)} PSI")
-                }
-            }
         }
     }
 }

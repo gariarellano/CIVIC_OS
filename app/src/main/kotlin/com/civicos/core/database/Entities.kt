@@ -36,3 +36,19 @@ data class AnomalyEventEntity(
     val message: String,
     val simulated: Boolean,
 )
+
+/** Viaje terminado. [fuelLiters] es null si no hubo datos de MAF suficientes. */
+@Entity(tableName = "trips", indices = [Index("startMs")])
+data class TripEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startMs: Long,
+    val endMs: Long,
+    val distanceKm: Double,
+    val fuelLiters: Double?,
+    val movingMs: Long,
+    val idleMs: Long,
+    val maxSpeedKmh: Double,
+    /** Nombre de [com.civicos.core.model.DataSourceType]. */
+    val source: String,
+    val simulated: Boolean,
+)

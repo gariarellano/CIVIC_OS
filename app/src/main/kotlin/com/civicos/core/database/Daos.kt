@@ -63,3 +63,18 @@ interface AnomalyEventDao {
     @Query("DELETE FROM anomaly_events WHERE timestampMs < :beforeMs")
     suspend fun deleteOlderThan(beforeMs: Long)
 }
+
+@Dao
+interface TripDao {
+    @Insert
+    suspend fun insert(trip: TripEntity): Long
+
+    @Query("SELECT * FROM trips ORDER BY startMs DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 200): Flow<List<TripEntity>>
+
+    @Query("DELETE FROM trips WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("DELETE FROM trips WHERE simulated = 1")
+    suspend fun deleteSimulated()
+}

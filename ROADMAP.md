@@ -21,10 +21,18 @@
 - [x] Diseño negro/rojo con la foto real, dock de apps, launcher HOME, cajón de apps, "Ahora suena"
 - [ ] Mapa integrado en la tarjeta de navegación (requiere proveedor de mapas)
 
+## Fase 1.6 — Consumo, viajes y datos Honda (hecho)
+- [x] Consumo instantáneo y promedio (km/L o mpg) calculado con el MAF
+- [x] Registro automático de viajes en Room y autonomía con tu consumo
+- [x] Explorador de datos Honda de sólo lectura (servicio 22) y escáner de identificadores
+- [x] Cronómetro de 0 a 100 km/h
+- [x] Se quitó la sección de neumáticos: el Civic 2013 usa TPMS indirecto (sin sensores de presión)
+- [ ] Confirmar en el auto la temperatura del ATF (22 2201) y buscar marcha y vida del aceite
+
 ## Fase 2 — Asistente y aplicaciones
 - CIVIC AI con comandos locales y Text-to-Speech
 - Motor de automatizaciones (eventos → condiciones → acciones)
-- Historial de viajes (Room) con exportación CSV/JSON; kilometraje calculado ≠ odómetro
+- Exportación CSV/JSON del historial de viajes; kilometraje calculado ≠ odómetro
 
 ## Fase 3 — Navegación, multimedia y telemetría
 - Navegación GPS y rutas de viajes (previa autorización)
@@ -32,8 +40,6 @@
 - MQTT (Mosquitto), Retrofit/WebSocket hacia servidor propio en Proxmox (PHP 8, MariaDB, Docker, HTTPS)
 
 ## Fase 4 — Hardware e investigación
-- TPMS real (sensores Honda vía diagnóstico, receptor 315 MHz, BLE, USB)
-- PIDs propietarios Honda (modo 22) — requiere investigación
 - CAN Bus en modo escucha, puertas y luces
 - Dashcam, cámaras 360°, modo centinela, sensores de estacionamiento
 - Iluminación ambiental con ESP32

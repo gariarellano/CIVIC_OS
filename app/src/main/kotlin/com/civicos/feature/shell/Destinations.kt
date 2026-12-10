@@ -24,7 +24,13 @@ object Routes {
     fun pending(feature: PendingFeature) = "pending/${feature.name}"
 }
 
-enum class VehicleTab(val label: String) { DIAGNOSTICS("Diagnóstico"), BATTERY("Batería"), TIRES("Neumáticos") }
+enum class VehicleTab(val label: String) {
+    DIAGNOSTICS("Diagnóstico"),
+    BATTERY("Batería"),
+    TRIPS("Consumo y viajes"),
+    HONDA("Datos Honda"),
+    PERFORMANCE("0 a 100"),
+}
 
 /** Menú lateral persistente (íconos grandes para usarse manejando). */
 enum class RailDestination(val label: String, val icon: ImageVector, val route: String?) {
@@ -60,11 +66,6 @@ enum class PendingFeature(
         "Asistente CIVIC AI", "Fase 2",
         "Respuestas locales con Text-to-Speech y, después, un backend seguro para IA. Nunca se guardarán claves de API en el APK.",
         listOf("Comandos locales y TTS", "Backend propio en Proxmox (PHP 8 + HTTPS)"),
-    ),
-    TRIPS(
-        "Historial de viajes", "Fase 2",
-        "Registro de viajes con distancia, duración, consumo estimado y exportación CSV/JSON.",
-        listOf("Detección de inicio y fin de viaje", "Permiso de ubicación para la ruta (opcional)"),
     ),
     MAP_WIDGET(
         "Mapa integrado", "Fase 3",

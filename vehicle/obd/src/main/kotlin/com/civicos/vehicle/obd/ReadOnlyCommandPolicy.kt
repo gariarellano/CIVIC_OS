@@ -3,7 +3,8 @@ package com.civicos.vehicle.obd
 /**
  * Política de seguridad: Civic OS sólo envía comandos de lectura.
  * Se bloquean el borrado de códigos (modo 04), pruebas de control (modo 08)
- * y cualquier servicio UDS de escritura, rutina o control de sesión.
+ * y cualquier servicio UDS de escritura, rutina o control de sesión. Del
+ * protocolo UDS sólo se permite la lectura por identificador (0x22).
  */
 object ReadOnlyCommandPolicy {
     /** Modos OBD2 permitidos: datos actuales, freeze frame, DTC y datos del vehículo. */
@@ -15,13 +16,22 @@ object ReadOnlyCommandPolicy {
         Regex("^ATE[01]$"), Regex("^ATL[01]$"), Regex("^ATS[01]$"), Regex("^ATH[01]$"),
         Regex("^ATSP[0-9A-C]$"), Regex("^ATDPN?$"), Regex("^ATRV$"), Regex("^ATAT[0-2]$"),
         Regex("^ATST[0-9A-F]{2}$"), Regex("^ATD$"), Regex("^ATPC$"),
+        // Encabezado CAN 11 bits: sólo la dirección funcional (7DF) o las físicas de diagnóstico (7E0-7E7).
+        Regex("^ATSH(7DF|7E[0-7])$"),
     )
+
+    /**
+     * Servicio 0x22 (ReadDataByIdentifier, sólo lectura) con exactamente un
+     * identificador de 2 bytes. Se usa para los datos propios de Honda.
+     */
+    private val readDataByIdentifier = Regex("^22[0-9A-F]{4}$")
 
     fun isAllowed(command: String): Boolean {
         val normalized = command.trim().uppercase().replace(" ", "")
         if (normalized.isEmpty()) return false
         if (normalized.startsWith("AT")) return allowedAtCommands.any { it.matches(normalized) }
         if (!normalized.matches(Regex("^[0-9A-F]+$")) || normalized.length < 2) return false
+        if (readDataByIdentifier.matches(normalized)) return true
         return normalized.substring(0, 2) in allowedObdModes
     }
 

@@ -26,4 +26,14 @@ class UnitFormatterTest {
         assertEquals(338.0, RangeEstimator.estimateRangeKm(50.0)!!, 1.0)
         assertNull(RangeEstimator.estimateRangeKm(null))
     }
+
+    @Test
+    fun `economy and duration formatting`() {
+        assertEquals("12.5", UnitFormatter.economy(12.5, DistanceUnit.KILOMETERS))
+        assertEquals("29.4", UnitFormatter.economy(12.5, DistanceUnit.MILES))
+        assertEquals("N/D", UnitFormatter.economy(null, DistanceUnit.KILOMETERS))
+        assertEquals("1 h 05 min", UnitFormatter.duration(3_900_000))
+        assertEquals("12 min", UnitFormatter.duration(720_000))
+        assertEquals("45 s", UnitFormatter.duration(45_000))
+    }
 }

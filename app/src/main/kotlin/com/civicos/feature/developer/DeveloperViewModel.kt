@@ -5,7 +5,6 @@ import com.civicos.core.model.DiagnosticTroubleCode
 import com.civicos.core.model.DtcKind
 import com.civicos.core.model.DoorState
 import com.civicos.core.model.GearPosition
-import com.civicos.core.model.TirePosition
 import com.civicos.data.VehicleRepository
 import com.civicos.vehicle.simulator.SimulatorControls
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,12 +32,6 @@ class DeveloperViewModel @Inject constructor(
     fun setDoors(transform: (DoorState) -> DoorState) = update { it.copy(doors = transform(it.doors)) }
     fun setFuelOverride(percent: Float?) = update { it.copy(fuelLevelOverride = percent?.toDouble()) }
     fun setOutsideTemp(c: Float) = update { it.copy(outsideTempC = c.toDouble()) }
-
-    fun setTirePressure(position: TirePosition, psi: Float?) = update {
-        val map = it.tirePressureOverridesPsi.toMutableMap()
-        if (psi == null) map.remove(position) else map[position] = psi.toDouble()
-        it.copy(tirePressureOverridesPsi = map)
-    }
 
     fun toggleDtc(code: String) = update { c ->
         val exists = c.injectedDtcs.any { it.code == code }

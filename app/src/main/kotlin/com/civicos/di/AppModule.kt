@@ -9,6 +9,7 @@ import com.civicos.core.common.ApplicationScope
 import com.civicos.core.database.AnomalyEventDao
 import com.civicos.core.database.CivicOsDatabase
 import com.civicos.core.database.DtcHistoryDao
+import com.civicos.core.database.TripDao
 import com.civicos.core.database.VoltageSampleDao
 import com.civicos.vehicle.obd.ObdCommunicationLog
 import com.civicos.vehicle.simulator.SimulatedVehicleDataSource
@@ -40,11 +41,14 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): CivicOsDatabase =
-        Room.databaseBuilder(context, CivicOsDatabase::class.java, "civic_os.db").build()
+        Room.databaseBuilder(context, CivicOsDatabase::class.java, "civic_os.db")
+            .addMigrations(CivicOsDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides fun provideDtcHistoryDao(db: CivicOsDatabase): DtcHistoryDao = db.dtcHistoryDao()
     @Provides fun provideVoltageSampleDao(db: CivicOsDatabase): VoltageSampleDao = db.voltageSampleDao()
     @Provides fun provideAnomalyEventDao(db: CivicOsDatabase): AnomalyEventDao = db.anomalyEventDao()
+    @Provides fun provideTripDao(db: CivicOsDatabase): TripDao = db.tripDao()
 
     @Provides
     @Singleton

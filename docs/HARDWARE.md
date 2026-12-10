@@ -24,6 +24,12 @@ desplazamiento vertical para adaptarse.
 - OBD2 sobre CAN (ISO 15765-4, 11 bits, 500 kbps) — se detecta automáticamente.
 - La posición de la palanca, puertas, luces y TPMS **no** están en los PIDs estándar: se muestran N/D
   con datos reales hasta investigar PIDs propietarios (modo 22) o el bus CAN en modo escucha.
-- El TPMS del Civic 2013 debe verificarse (algunas versiones usan sistema indirecto por ABS/VSA
-  sin sensores de presión en las ruedas).
+- El TPMS del Civic 2013 es indirecto (compara la velocidad de las ruedas con el ABS y se calibra en el
+  i-MID): no hay sensores de presión, así que no hay presiones que leer. Civic OS ya no muestra llantas.
+- Datos Honda (pestaña "Datos Honda"): se consultan con el servicio 0x22 (ReadDataByIdentifier, sólo
+  lectura). Con "Motor y transmisión" se envía `ATSH7E0` antes de la consulta y `ATSH7DF` después,
+  dentro de la misma reserva de la cola de comandos. El identificador 2201 (ATF, A−40 °C) viene de
+  VCMTUNER y está confirmado en Honda recientes, no en el Civic 2013.
+- El consumo se calcula con el MAF (PID 10) suponiendo mezcla 14.7:1; si el auto no reporta el PID 10,
+  el consumo queda en N/D.
 - Sistema de carga variable (ELD): 12.4–13.2 V con motor encendido puede ser normal.

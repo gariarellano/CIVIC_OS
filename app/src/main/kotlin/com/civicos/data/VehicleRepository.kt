@@ -13,9 +13,6 @@ import com.civicos.core.datastore.UserPreferencesRepository
 import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DtcReadResult
-import com.civicos.core.model.TirePosition
-import com.civicos.core.model.TireReading
-import com.civicos.core.model.TpmsSourceType
 import com.civicos.core.model.VehicleDataSource
 import com.civicos.core.model.VehicleSnapshot
 import com.civicos.core.model.VehicleWarning
@@ -99,20 +96,14 @@ class VehicleRepository @Inject constructor(
         .flatMapLatest { (it as? ObdVehicleDataSource)?.supportedPids ?: flowOf(emptySet()) }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
-    /** Fuente TPMS activa. Con OBD2 real no existe todavía lectura de TPMS (N/D). */
-    val tpmsSource: StateFlow<TpmsSourceType?> = _activeSource
-        .map { if (it is SimulatedVehicleDataSource) TpmsSourceType.SIMULATOR else null }
+    /** Fuente OBD2 real activa, o null con el simulador. */
+    val obdSource: StateFlow<ObdVehicleDataSource?> = _activeSource
+        .map { it as? ObdVehicleDataSource }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    val tires: StateFlow<List<TireReading>> = _activeSource
-        .flatMapLatest { source ->
-            if (source is SimulatedVehicleDataSource) source.readings
-            else flowOf(TirePosition.entries.map { TireReading(it, null, null, null) })
-        }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
-
-    val warnings: StateFlow<Set<VehicleWarning>> = combine(snapshot, tires, _lastDtcResult) { s, t, dtc ->
-        WarningEvaluator.evaluate(s, hasStoredDtcs = dtc != null && dtc.codes.isNotEmpty() && dtc.source == s.source, tires = t)
+    // El Civic 2013 usa TPMS indirecto (sin sensores de presión): no se muestran llantas.
+    val warnings: StateFlow<Set<VehicleWarning>> = combine(snapshot, _lastDtcResult) { s, dtc ->
+        WarningEvaluator.evaluate(s, hasStoredDtcs = dtc != null && dtc.codes.isNotEmpty() && dtc.source == s.source)
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     init {

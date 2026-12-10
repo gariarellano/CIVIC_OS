@@ -44,17 +44,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.civicos.R
 import com.civicos.core.designsystem.ArcGauge
-import com.civicos.core.designsystem.CarTopView
 import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.LinearMeter
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.FuelEconomy
 import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.SpeedUnit
-import com.civicos.core.model.TirePosition
-import com.civicos.core.model.TireReading
-import com.civicos.core.model.TireStatus
 import com.civicos.core.model.UnitFormatter
 import com.civicos.core.model.WarningEvaluator
 import com.civicos.feature.shell.VehicleTab
@@ -89,7 +86,7 @@ fun HomeScreen(
                 onOpenSource = launcher::openMediaSource,
                 modifier = Modifier.weight(1.35f).fillMaxHeight(),
             )
-            TpmsCard(state, onClick = { onOpenVehicleTab(VehicleTab.TIRES) }, modifier = Modifier.weight(1f).fillMaxHeight())
+            ConsumptionCard(state, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f).fillMaxHeight())
             MapCard(onClick = onOpenNavigation, modifier = Modifier.width(300.dp).fillMaxHeight())
         }
     }
@@ -189,8 +186,13 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
     val s = state.snapshot
     val units = state.preferences.units
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val range = RangeEstimator.estimateRangeKm(s.fuelLevelPercent)
-        StatCard(Icons.Outlined.Route, "Autonomía (estimada)", UnitFormatter.distance(range, units.distance), Modifier.weight(1f)) { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) }
+        // Con tus viajes registrados se usa tu consumo real; si no, el nominal del Civic 2013.
+        val personal = state.personalLitersPer100Km
+        val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal) else RangeEstimator.estimateRangeKm(s.fuelLevelPercent)
+        StatCard(
+            Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
+            UnitFormatter.distance(range, units.distance), Modifier.weight(1f),
+        ) { onOpenVehicleTab(VehicleTab.TRIPS) }
         val fuel = s.fuelLevelPercent
         StatCard(
             Icons.Outlined.LocalGasStation, "Nivel de combustible", UnitFormatter.percent(fuel), Modifier.weight(1f),
@@ -245,42 +247,39 @@ private fun StatCard(
 }
 
 @Composable
-private fun TpmsCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifier) {
-    val byPos = state.tires.associateBy { it.position }
-    fun r(p: TirePosition) = byPos[p] ?: TireReading(p, null, null, null)
-    CivicCard(modifier, onClick = onClick, padding = 12.dp) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TirePill(r(TirePosition.FRONT_LEFT), state)
-                TirePill(r(TirePosition.REAR_LEFT), state)
-            }
-            CarTopView(
-                tireColors = TirePosition.entries.map { tireColor(r(it).status()) },
-                modifier = Modifier.fillMaxHeight(),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TirePill(r(TirePosition.FRONT_RIGHT), state)
-                TirePill(r(TirePosition.REAR_RIGHT), state)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TirePill(reading: TireReading, state: VehicleUiState) {
+private fun ConsumptionCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
-    val color = tireColor(reading.status())
-    val units = state.preferences.units
-    Column(
-        Modifier.width(112.dp).clip(RoundedCornerShape(18.dp)).background(color.copy(alpha = 0.10f))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val s = state.snapshot
+    val distanceUnit = state.preferences.units.distance
+    val economyUnit = UnitFormatter.economyUnit(distanceUnit)
+    val instant = FuelEconomy.instantKmPerLiter(s.speedKmh, s.fuelRateLitersPerHour)
+    val idle = s.engineRunning == true && (s.speedKmh ?: 0.0) < FuelEconomy.MIN_SPEED_KMH
+    val trip = state.currentTrip
+    CivicCard(modifier, onClick = onClick, padding = 14.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.LocalGasStation, null, tint = colors.primary, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("Consumo", color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            if (s.source.isSimulated) Text("SIMULADO", color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.Bottom) {
+            val (value, unit) = when {
+                instant != null -> UnitFormatter.economy(instant, distanceUnit) to economyUnit
+                idle -> UnitFormatter.decimal(s.fuelRateLitersPerHour, 1) to "L/h"
+                else -> UnitFormatter.NOT_AVAILABLE to ""
+            }
+            Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE) colors.secondaryText else colors.text, fontSize = 46.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text(if (idle && instant == null) "$unit · ralentí" else unit, color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+        }
+        Spacer(Modifier.weight(1f))
         Text(
-            UnitFormatter.pressure(reading.pressurePsi, units.pressure) + if (reading.pressurePsi != null) " ${units.pressure.symbol.lowercase()}" else "",
-            color = if (reading.pressurePsi == null) colors.secondaryText else colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            if (trip == null) "Sin viaje en curso"
+            else "Viaje: ${UnitFormatter.decimal(UnitFormatter.convertDistance(trip.distanceKm, distanceUnit), 1)} ${distanceUnit.symbol} · " +
+                "prom. ${UnitFormatter.economy(trip.averageKmPerLiter, distanceUnit)} $economyUnit",
+            color = colors.secondaryText, fontSize = 16.sp, maxLines = 1,
         )
-        Text(UnitFormatter.temperature(reading.temperatureC, units.temperature), color = colors.secondaryText, fontSize = 15.sp)
     }
 }
 
@@ -316,14 +315,6 @@ private fun MapCard(onClick: () -> Unit, modifier: Modifier) {
             }
         }
     }
-}
-
-@Composable
-fun tireColor(status: TireStatus) = when (status) {
-    TireStatus.OK -> CivicTheme.colors.success
-    TireStatus.LOW, TireStatus.HIGH -> CivicTheme.colors.warning
-    TireStatus.CRITICAL -> CivicTheme.colors.danger
-    TireStatus.NO_DATA -> CivicTheme.colors.secondaryText
 }
 
 fun connectionLabel(state: ConnectionState): String = when (state) {

@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0] — 2026-12-10
+### Añadido
+- Consumo instantáneo y promedio del viaje (km/L, o mpg con millas) calculado con el sensor MAF; tarjeta
+  de consumo en el inicio. El MAF pasa al ciclo rápido de sondeo.
+- Viajes: detección automática de inicio y fin, distancia, combustible, ralentí y velocidad máxima, historial
+  en Room (migración 1→2 sin perder datos) y autonomía con tu consumo real después de 20 km.
+- Datos Honda (experimental, sólo lectura): servicio 0x22 con encabezado 7E0 opcional que se restaura a 7DF,
+  temperatura del ATF candidata (22 2201, sin confirmar en el Civic 2013) y escáner de 256 identificadores.
+  Sólo con el adaptador real; con el simulador no se inventan datos.
+- Cronómetro de 0 a 100 km/h (o 0 a 60 mph) con interpolación y precisión estimada.
+- Política de sólo lectura: permite `22xxxx` (un identificador) y `ATSH` sólo para 7DF y 7E0–7E7.
+### Quitado
+- Tarjeta y pestaña de neumáticos: el Civic 2013 usa TPMS indirecto basado en el ABS y no reporta presiones.
+
 ## [0.2.0] — 2026-12-10
 ### Añadido
 - Nuevo diseño negro/rojo inspirado en la referencia del usuario: barra superior con marca CIVIC OS,

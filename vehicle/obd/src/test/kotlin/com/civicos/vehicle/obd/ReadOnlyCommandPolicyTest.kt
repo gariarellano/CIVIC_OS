@@ -19,6 +19,17 @@ class ReadOnlyCommandPolicyTest {
         }
     }
 
+    @Test
+    fun `only single-identifier read by identifier and diagnostic headers are allowed`() {
+        listOf("222201", "22 26 15", "ATSH7E0", "ATSH7DF", "ATSH7E7").forEach {
+            assertTrue("$it debería permitirse", ReadOnlyCommandPolicy.isAllowed(it))
+        }
+        // 22 con dos identificadores o incompleto, encabezados fuera del rango de diagnóstico.
+        listOf("22", "2222", "2222012202", "ATSH7E8", "ATSH720", "ATSH18DA10F1", "ATCRA7E8").forEach {
+            assertFalse("$it debería bloquearse", ReadOnlyCommandPolicy.isAllowed(it))
+        }
+    }
+
     @Test(expected = ForbiddenCommandException::class)
     fun `requireAllowed throws on mode 04`() {
         ReadOnlyCommandPolicy.requireAllowed("04")
