@@ -1,8 +1,9 @@
 package com.civicos.feature.shell
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
@@ -24,58 +31,108 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.FixedDesignCanvas
 import com.civicos.feature.dashboard.HomeScreen
-import com.civicos.feature.dashboard.VehiclePanel
 import com.civicos.feature.developer.DeveloperScreen
 import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
 import com.civicos.feature.splash.SplashScreen
 import com.civicos.feature.vehicle.VehicleScreen
+import com.civicos.launcher.AppPickerOverlay
+import com.civicos.launcher.AppsScreen
+import com.civicos.launcher.DockShortcut
+import com.civicos.launcher.LauncherViewModel
+import com.civicos.media.MediaScreen
+import kotlinx.coroutines.delay
 
 @Composable
 fun CivicOsRoot() {
-    val rootNav = rememberNavController()
-    NavHost(
-        navController = rootNav,
-        startDestination = "splash",
-        modifier = Modifier.fillMaxSize().background(CivicTheme.colors.background),
-        enterTransition = { fadeIn(tween(500)) },
-        exitTransition = { fadeOut(tween(400)) },
-    ) {
-        composable("splash") {
-            SplashScreen(onFinished = {
-                rootNav.navigate("main") { popUpTo("splash") { inclusive = true } }
-            })
+    FixedDesignCanvas {
+        val rootNav = rememberNavController()
+        NavHost(
+            navController = rootNav,
+            startDestination = "splash",
+            modifier = Modifier.fillMaxSize().background(CivicTheme.colors.background),
+            enterTransition = { fadeIn(tween(400)) },
+            exitTransition = { fadeOut(tween(300)) },
+        ) {
+            composable("splash") {
+                SplashScreen(onFinished = {
+                    rootNav.navigate("main") { popUpTo("splash") { inclusive = true } }
+                })
+            }
+            composable("main") { MainShell() }
         }
-        composable("main") { MainShell() }
     }
 }
 
 /**
- * Distribución principal: barra superior, panel del vehículo (40 %),
- * área dinámica (60 %) y barra de navegación inferior.
+ * Distribución principal (lienzo 1280 × 720): barra superior, menú lateral,
+ * área de contenido y dock inferior de aplicaciones.
  */
 @Composable
-fun MainShell(viewModel: VehicleViewModel = hiltViewModel()) {
+fun MainShell(
+    viewModel: VehicleViewModel = hiltViewModel(),
+    launcher: LauncherViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val apps by launcher.apps.collectAsStateWithLifecycle()
+    val choices by launcher.dockChoices.collectAsStateWithLifecycle()
+    val picker by launcher.picker.collectAsStateWithLifecycle()
+    val toast by launcher.toast.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
-    val selected = BottomDestination.forRoute(currentRoute, backStack?.arguments?.getString("feature"))
 
-    Column(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
-        TopStatusBar(state = state, onOpenObd = { nav.navigateSingle(Routes.OBD) })
-        Row(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            VehiclePanel(
-                state = state,
-                modifier = Modifier.weight(0.4f).fillMaxHeight().padding(end = 6.dp, bottom = 8.dp),
-            )
-            Box(Modifier.weight(0.6f).fillMaxHeight().padding(start = 6.dp, bottom = 8.dp)) {
-                ContentNavHost(nav = nav, state = state)
+    // Como launcher, "atrás" en Inicio no debe cerrar la app.
+    BackHandler(enabled = currentRoute == null || currentRoute == Routes.HOME) {}
+
+    val openShortcut: (DockShortcut) -> Unit = { shortcut ->
+        if (shortcut == DockShortcut.OBD2) nav.navigateSingle(Routes.OBD) else launcher.openShortcut(shortcut)
+    }
+
+    Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
+        Column(Modifier.fillMaxSize()) {
+            TopStatusBar(state = state, onOpenObd = { nav.navigateSingle(Routes.OBD) })
+            Row(Modifier.weight(1f)) {
+                NavRail(
+                    selected = RailDestination.forRoute(currentRoute),
+                    onSelect = { d ->
+                        val route = d.route
+                        if (route != null) nav.navigateSingle(route) else openShortcut(DockShortcut.MAPS)
+                    },
+                )
+                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 14.dp, top = 12.dp)) {
+                    ContentNavHost(nav, state, launcher, openShortcut)
+                }
             }
+            Dock(
+                iconFor = { launcher.iconFor(it, apps, choices) },
+                onOpen = openShortcut,
+                onLongPress = launcher::repickShortcut,
+            )
         }
-        BottomNavBar(selected = selected, onSelect = { nav.navigateSingle(it.route) })
+
+        picker?.let { request ->
+            AppPickerOverlay(
+                request = request,
+                allApps = apps,
+                onChoose = { app -> launcher.choose(request.shortcut, app) },
+                onDismiss = launcher::dismissPicker,
+            )
+        }
+
+        toast?.let { message ->
+            LaunchedEffect(message) {
+                delay(2_500)
+                launcher.consumeToast()
+            }
+            Box(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp).clip(RoundedCornerShape(50))
+                    .background(CivicTheme.colors.cardElevated).padding(horizontal = 24.dp, vertical = 12.dp),
+            ) { Text(message, color = CivicTheme.colors.text, fontSize = 20.sp) }
+        }
     }
 }
 
@@ -87,19 +144,24 @@ private fun NavHostController.navigateSingle(route: String) {
 }
 
 @Composable
-private fun ContentNavHost(nav: NavHostController, state: VehicleUiState) {
+private fun ContentNavHost(
+    nav: NavHostController,
+    state: VehicleUiState,
+    launcher: LauncherViewModel,
+    openShortcut: (DockShortcut) -> Unit,
+) {
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { fadeIn(tween(250)) },
-        exitTransition = { fadeOut(tween(150)) },
+        enterTransition = { fadeIn(tween(200)) },
+        exitTransition = { fadeOut(tween(120)) },
     ) {
         composable(Routes.HOME) {
             HomeScreen(
                 state = state,
+                launcher = launcher,
                 onOpenVehicleTab = { nav.navigateSingle(Routes.vehicle(it)) },
-                onOpenObd = { nav.navigateSingle(Routes.OBD) },
-                onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
+                onOpenNavigation = { openShortcut(DockShortcut.MAPS) },
             )
         }
         composable(
@@ -109,8 +171,19 @@ private fun ContentNavHost(nav: NavHostController, state: VehicleUiState) {
             val tab = VehicleTab.entries.firstOrNull { it.name == entry.arguments?.getString("tab") } ?: VehicleTab.DIAGNOSTICS
             VehicleScreen(state = state, initialTab = tab)
         }
+        composable(Routes.MEDIA) { MediaScreen(launcher) }
+        composable(Routes.APPS) {
+            AppsScreen(
+                viewModel = launcher,
+                onOpenDiagnostics = { nav.navigateSingle(Routes.vehicle(VehicleTab.DIAGNOSTICS)) },
+                onOpenObd = { nav.navigateSingle(Routes.OBD) },
+                onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
+                onOpenAssistant = { nav.navigateSingle(Routes.pending(PendingFeature.ASSISTANT)) },
+            )
+        }
         composable(Routes.SETTINGS) {
             SettingsScreen(
+                launcher = launcher,
                 onOpenObd = { nav.navigateSingle(Routes.OBD) },
                 onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
             )
@@ -119,7 +192,7 @@ private fun ContentNavHost(nav: NavHostController, state: VehicleUiState) {
         composable(Routes.DEVELOPER) { DeveloperScreen(state = state) }
         composable(Routes.PENDING, arguments = listOf(navArgument("feature") { type = NavType.StringType })) { entry ->
             val feature = PendingFeature.entries.firstOrNull { it.name == entry.arguments?.getString("feature") }
-                ?: PendingFeature.NAVIGATION
+                ?: PendingFeature.ASSISTANT
             PendingFeatureScreen(feature)
         }
     }

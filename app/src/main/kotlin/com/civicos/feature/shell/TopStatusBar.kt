@@ -1,5 +1,6 @@
 package com.civicos.feature.shell
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -37,10 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -53,49 +58,60 @@ import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.UnitFormatter
 
+/** Barra superior: hora, marca CIVIC OS al centro y estado del sistema. */
 @Composable
 fun TopStatusBar(state: VehicleUiState, onOpenObd: () -> Unit) {
     val colors = CivicTheme.colors
-    Row(
-        modifier = Modifier
+    Box(
+        Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .background(Brush.verticalGradient(listOf(colors.surface, colors.background)))
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .height(92.dp)
+            .background(Brush.verticalGradient(listOf(Color(0xFF111216), colors.background))),
     ) {
-        Text(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)) { append("CIVIC ") }
-                withStyle(SpanStyle(color = colors.primary, fontWeight = FontWeight.Light)) { append("OS") }
-            },
-            fontSize = 20.sp,
-            letterSpacing = 4.sp,
-        )
-        Spacer(Modifier.width(16.dp))
-        DataSourceBadge(state.snapshot.source, stale = state.isStale)
-        Spacer(Modifier.weight(1f))
-
-        ObdIndicator(state, onOpenObd)
-        Spacer(Modifier.width(14.dp))
-        SystemIcon(if (state.system.bluetoothOn) Icons.Outlined.Bluetooth else Icons.Outlined.BluetoothDisabled, state.system.bluetoothOn, "Bluetooth")
-        SystemIcon(if (state.system.wifiConnected) Icons.Outlined.Wifi else Icons.Outlined.WifiOff, state.system.wifiConnected, "WiFi")
-        SystemIcon(if (state.system.gpsEnabled) Icons.Outlined.GpsFixed else Icons.Outlined.GpsOff, state.system.gpsEnabled, "GPS")
-        Spacer(Modifier.width(10.dp))
-        val outside = state.snapshot.outsideTempC
-        if (outside != null) {
-            Icon(Icons.Outlined.Thermostat, contentDescription = "Temperatura exterior", tint = colors.secondaryText, modifier = Modifier.size(18.dp))
-            Text(
-                UnitFormatter.temperature(outside, state.preferences.units.temperature),
-                color = colors.secondaryText, style = MaterialTheme.typography.labelLarge,
-            )
-            Spacer(Modifier.width(14.dp))
+        // Líneas rojas decorativas a los lados del logotipo.
+        Canvas(Modifier.fillMaxSize()) {
+            val y = size.height * 0.80f
+            val cx = size.width / 2
+            val red = colors.primary
+            drawLine(Brush.horizontalGradient(listOf(Color.Transparent, red), startX = cx - 420f, endX = cx - 170f), Offset(cx - 420f, y), Offset(cx - 170f, y), strokeWidth = 3f)
+            drawLine(Brush.horizontalGradient(listOf(red, Color.Transparent), startX = cx + 170f, endX = cx + 420f), Offset(cx + 170f, y), Offset(cx + 420f, y), strokeWidth = 3f)
+            drawLine(colors.outline, Offset(0f, size.height - 1), Offset(size.width, size.height - 1), strokeWidth = 1f)
         }
-        NotificationCenter(state)
-        Spacer(Modifier.width(14.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            Text(TimeFormat.time(state.nowMs), color = colors.text, style = MaterialTheme.typography.titleLarge)
-            Text(TimeFormat.date(state.nowMs), color = colors.secondaryText, style = MaterialTheme.typography.labelSmall)
+        // Izquierda: hora y fecha
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column {
+                Text(TimeFormat.time(state.nowMs), color = colors.text, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
+                Text(TimeFormat.date(state.nowMs).replaceFirstChar { it.uppercase() }, color = colors.secondaryText, fontSize = 18.sp)
+            }
+            state.snapshot.outsideTempC?.let { t ->
+                Spacer(Modifier.width(24.dp))
+                Box(Modifier.width(1.dp).height(48.dp).background(colors.outline))
+                Spacer(Modifier.width(20.dp))
+                Icon(Icons.Outlined.Thermostat, null, tint = colors.secondaryText, modifier = Modifier.size(28.dp))
+                Text(UnitFormatter.temperature(t, state.preferences.units.temperature), color = colors.text, fontSize = 28.sp)
+            }
+        }
+        // Centro: marca
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color(0xFFE6E8EC))) { append("CIVIC ") }
+                    withStyle(SpanStyle(color = colors.primary)) { append("OS") }
+                },
+                fontSize = 40.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = 4.sp,
+            )
+            Text("Civic LX 2013", color = colors.secondaryText, fontSize = 16.sp, letterSpacing = 2.sp)
+        }
+        // Derecha: estado
+        Row(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            DataSourceBadge(state.snapshot.source, stale = state.isStale)
+            Spacer(Modifier.width(12.dp))
+            ObdIndicator(state, onOpenObd)
+            Spacer(Modifier.width(8.dp))
+            SystemIcon(if (state.system.bluetoothOn) Icons.Outlined.Bluetooth else Icons.Outlined.BluetoothDisabled, state.system.bluetoothOn, "Bluetooth")
+            SystemIcon(if (state.system.wifiConnected) Icons.Outlined.Wifi else Icons.Outlined.WifiOff, state.system.wifiConnected, "WiFi")
+            SystemIcon(if (state.system.gpsEnabled) Icons.Outlined.GpsFixed else Icons.Outlined.GpsOff, state.system.gpsEnabled, "GPS")
+            NotificationCenter(state)
         }
     }
 }
@@ -105,29 +121,29 @@ private fun ObdIndicator(state: VehicleUiState, onClick: () -> Unit) {
     val colors = CivicTheme.colors
     val (label, color) = when (val c = state.connection) {
         is ConnectionState.Connected ->
-            if (state.snapshot.source == DataSourceType.SIMULATOR) "SIMULADOR" to colors.warning else "OBD2" to colors.success
-        is ConnectionState.Connecting, is ConnectionState.Initializing -> "CONECTANDO" to colors.primary
-        is ConnectionState.Reconnecting -> "RECONECTANDO (${c.attempt})" to colors.warning
-        is ConnectionState.Failed -> "OBD2 ERROR" to colors.danger
+            if (state.snapshot.source == DataSourceType.SIMULATOR) "SIM" to colors.warning else "OBD2" to colors.success
+        is ConnectionState.Connecting, is ConnectionState.Initializing -> "OBD2…" to colors.accent
+        is ConnectionState.Reconnecting -> "OBD2 (${c.attempt})" to colors.warning
+        is ConnectionState.Failed -> "OBD2 ✕" to colors.danger
         ConnectionState.Disconnected -> "OBD2 N/D" to colors.secondaryText
     }
     Row(
-        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
+        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusDot(color)
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        StatusDot(color, size = 12.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(label, color = color, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun SystemIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, description: String) {
+private fun SystemIcon(icon: ImageVector, active: Boolean, description: String) {
     val colors = CivicTheme.colors
     Icon(
         icon, contentDescription = description,
-        tint = if (active) colors.primary else colors.secondaryText.copy(alpha = 0.5f),
-        modifier = Modifier.padding(horizontal = 5.dp).size(20.dp),
+        tint = if (active) colors.text else colors.secondaryText.copy(alpha = 0.45f),
+        modifier = Modifier.padding(horizontal = 8.dp).size(30.dp),
     )
 }
 
@@ -138,31 +154,31 @@ private fun NotificationCenter(state: VehicleUiState) {
     val count = state.warnings.size
     Box {
         Row(
-            Modifier.clip(CircleShape).clickable { open = true }.padding(6.dp),
+            Modifier.clip(CircleShape).clickable { open = true }.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 if (count > 0) Icons.Outlined.NotificationsActive else Icons.Outlined.Notifications,
                 contentDescription = "Notificaciones",
                 tint = if (count > 0) colors.warning else colors.secondaryText,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(32.dp),
             )
             if (count > 0) {
-                Box(
-                    Modifier.clip(CircleShape).background(colors.danger).padding(horizontal = 6.dp, vertical = 1.dp),
-                ) { Text("$count", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                Box(Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    Text("$count", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = 280.dp)) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.widthIn(min = 340.dp)) {
             if (state.warnings.isEmpty()) {
-                DropdownMenuItem(text = { Text("Sin notificaciones") }, onClick = { open = false })
+                DropdownMenuItem(text = { Text("Sin notificaciones", fontSize = 20.sp) }, onClick = { open = false })
             } else {
                 state.warnings.forEach { w ->
                     DropdownMenuItem(
                         text = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusDot(colors.warning)
-                                Text(w.label + if (state.snapshot.source.isSimulated) " (simulado)" else "")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                StatusDot(colors.warning, size = 10.dp)
+                                Text(w.label + if (state.snapshot.source.isSimulated) " (simulado)" else "", fontSize = 20.sp)
                             }
                         },
                         onClick = { open = false },

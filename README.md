@@ -55,6 +55,14 @@ sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk
 2. Copie `app-debug.apk` por USB o instale con `adb install -r app-debug.apk`.
 3. Abra **Civic OS**. Arranca con el **simulador** activo (etiqueta «DATOS SIMULADOS»).
 
+## Usar como launcher
+
+1. Ajustes → Launcher y aplicaciones → **Elegir** y seleccione Civic OS como app de inicio
+   (o presione el botón Inicio del estéreo y elija «Civic OS · Siempre»).
+2. Para ver la música en Inicio: **Permitir** acceso a notificaciones para Civic OS.
+3. Dock: la primera vez que toque Android Auto, CarPlay o Cámara, elija la app del estéreo
+   (ZLink, AutoKit, etc.). Mantenga presionado un acceso para cambiarla.
+
 ## Conectar un ELM327 Bluetooth
 
 1. Empareje el adaptador desde los ajustes de Bluetooth de Android (PIN 1234 o 0000).

@@ -81,11 +81,11 @@ fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier, icon: 
             .clip(RoundedCornerShape(50))
             .background(color.copy(alpha = 0.16f))
             .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
         }
         Text(text, color = color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -192,7 +192,7 @@ fun <T> OptionSelector(
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (isSelected) colors.primary else Color.Transparent)
                     .clickable(enabled = enabled) { onSelect(option) }
-                    .heightIn(min = 44.dp)
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -256,15 +256,15 @@ fun CivicButton(
             .background(if (outlined || !enabled) Color.Transparent else color)
             .border(1.dp, if (outlined || !enabled) content.copy(alpha = 0.7f) else color, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         val textColor = if (outlined || !enabled) content else Color.White
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
         }
         Text(text, color = textColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
     }

@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0] — 2026-12-10
+### Añadido
+- Nuevo diseño negro/rojo inspirado en la referencia del usuario: barra superior con marca CIVIC OS,
+  menú lateral con botones grandes, foto real del Civic recortada (sin fondo ni letreros) con reflejo,
+  indicadores de velocidad y RPM, tarjetas de autonomía, combustible, temperatura y voltaje,
+  tarjeta TPMS (N/D con datos reales) y acceso a navegación.
+- Lienzo de diseño fijo 1280×720 escalado a la pantalla real (misma proporción en cualquier densidad);
+  tipografía y áreas táctiles más grandes para usarse manejando.
+- Civic OS como launcher (HOME/DEFAULT) y cajón con todas las apps instaladas.
+- Dock: Android Auto y CarPlay abren la app de proyección del estéreo (detección automática y selector
+  que se recuerda; mantener presionado para cambiar), Maps, Waze, YouTube, Netflix, OBD2 y Cámara.
+- "Ahora suena" con controles (MediaSession vía acceso a notificaciones).
+### Cambiado
+- Navegación principal: menú lateral (Inicio, Vehículo, Navegación, Música, Apps, Ajustes) en lugar de la barra inferior.
+
 ## [0.1.0-mvp] — 2026-12-09
 ### Añadido
 - Estructura del proyecto: `app`, `core:model`, `vehicle:obd`, `vehicle:simulator`.

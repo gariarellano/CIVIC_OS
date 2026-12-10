@@ -78,4 +78,25 @@ class UserPreferencesRepository @Inject constructor(
             it.remove(Keys.obdName)
         }
     }
+
+    /** App elegida por el usuario para cada acceso del dock ("paquete/actividad"). */
+    val dockChoices: Flow<Map<String, String>> = dataStore.data
+        .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
+        .map { p ->
+            p.asMap().entries
+                .filter { it.key.name.startsWith(DOCK_PREFIX) }
+                .associate { it.key.name.removePrefix(DOCK_PREFIX) to it.value.toString() }
+        }
+
+    suspend fun setDockChoice(shortcut: String, appKey: String) =
+        dataStore.edit { it[stringPreferencesKey(DOCK_PREFIX + shortcut)] = appKey }
+
+    suspend fun clearDockChoices() = dataStore.edit { prefs ->
+        prefs.asMap().keys.filter { it.name.startsWith(DOCK_PREFIX) }.map { it.name }.toList()
+            .forEach { name -> prefs.remove(stringPreferencesKey(name)) }
+    }
+
+    private companion object {
+        const val DOCK_PREFIX = "dock_"
+    }
 }

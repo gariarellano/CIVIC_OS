@@ -17,9 +17,12 @@
 - [ ] Validación en el estéreo real (RAM, almacenamiento, resolución, densidad, Android)
 - [ ] Validación con el Civic 2013 y un ELM327 real
 
+## Fase 1.5 — Diseño y launcher (hecho)
+- [x] Diseño negro/rojo con la foto real, dock de apps, launcher HOME, cajón de apps, "Ahora suena"
+- [ ] Mapa integrado en la tarjeta de navegación (requiere proveedor de mapas)
+
 ## Fase 2 — Asistente y aplicaciones
 - CIVIC AI con comandos locales y Text-to-Speech
-- Lanzador de aplicaciones y modo launcher (HOME)
 - Motor de automatizaciones (eventos → condiciones → acciones)
 - Historial de viajes (Room) con exportación CSV/JSON; kilometraje calculado ≠ odómetro
 

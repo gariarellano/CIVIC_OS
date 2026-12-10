@@ -12,6 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.DeveloperMode
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +41,7 @@ import com.civicos.core.model.TemperatureUnit
 
 @Composable
 fun SettingsScreen(
+    launcher: com.civicos.launcher.LauncherViewModel,
     onOpenObd: () -> Unit,
     onOpenDeveloper: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -47,6 +51,22 @@ fun SettingsScreen(
     val units = prefs.units
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Launcher y aplicaciones")
+            SettingRow(
+                "Usar Civic OS como pantalla de inicio",
+                subtitle = "Elige Civic OS como app de inicio predeterminada del estéreo",
+            ) { CivicButton("Elegir", onClick = launcher::openHomeSettings, icon = Icons.Outlined.Home) }
+            SettingRow(
+                "Música en la pantalla de inicio",
+                subtitle = "Requiere acceso a notificaciones para leer la canción actual",
+            ) { CivicButton("Permitir", onClick = launcher::openMediaPermission, icon = Icons.Outlined.MusicNote, outlined = true) }
+            SettingRow(
+                "Accesos del dock",
+                subtitle = "Mantén presionado un acceso del dock para cambiar su app. Aquí puedes borrar todas las elecciones.",
+            ) { CivicButton("Restablecer", onClick = launcher::resetDockChoices, icon = Icons.Outlined.RestartAlt, outlined = true) }
+        }
+
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Unidades")
             SettingRow("Velocidad") {
@@ -105,7 +125,7 @@ fun SettingsScreen(
             Text("Honda Civic LX 2013 · 1.8 L R18Z1 · Automático 5 velocidades", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Pendiente: navegación, música, cámaras, asistente CIVIC AI, aplicaciones/launcher, historial de viajes, automatizaciones, MQTT y servidor remoto, TPMS real, investigación CAN Bus. Consulte ROADMAP.md.",
+                "Pendiente: mapa integrado, cámaras, asistente CIVIC AI, historial de viajes, automatizaciones, MQTT y servidor remoto, TPMS real, investigación CAN Bus. Consulte ROADMAP.md.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
             )
         }
