@@ -382,7 +382,7 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
             Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
             UnitFormatter.distance(rememberCountUp(range), units.distance), Modifier.weight(1f),
         ) { onOpenVehicleTab(VehicleTab.TRIPS) }
-        FuelCard(s.fuelLevelPercent, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1.5f))
+        FuelCard(s.fuelLevelPercent, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f))
         val coolant = s.coolantTempC
         StatCard(
             Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(rememberCountUp(coolant), units.temperature), Modifier.weight(1f),

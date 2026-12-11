@@ -95,23 +95,26 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
 
     CivicCard(modifier.fillMaxWidth(), onClick = onClick, padding = 12.dp, accent = if (low) colors.danger else null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.LocalGasStation, null, tint = liquidColor, modifier = Modifier.size(30.dp))
+            Icon(Icons.Outlined.LocalGasStation, null, tint = liquidColor, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Gasolina", color = colors.secondaryText, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            val liters = levelPercent?.let { it / 100.0 * RangeEstimator.CIVIC_2013_TANK_LITERS }
             Text(
-                if (low) "RESERVA" else liters?.let { "≈ ${it.roundToInt()} L" } ?: "",
+                if (low) "RESERVA" else "Gasolina",
                 color = if (low) colors.danger else colors.secondaryText,
                 fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.Normal,
-                modifier = Modifier.graphicsLayer { alpha = pulse },
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = pulse }, maxLines = 1,
+            )
+            Text(
+                levelPercent?.let { "${(level.value * 100).roundToInt()}%" } ?: "N/D",
+                color = if (levelPercent == null) colors.secondaryText else colors.text,
+                fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Box(Modifier.fillMaxWidth().weight(1f)) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
-                val h = size.height - 14.dp.toPx() // espacio para E ½ F
-                val r = CornerRadius(h * 0.32f)
+                val h = size.height - 5.dp.toPx() // espacio para el resplandor
+                val r = CornerRadius(h * 0.45f)
                 val tank = RoundRect(0f, 0f, w, h, r)
                 val tankPath = Path().apply { addRoundRect(tank) }
 
@@ -178,25 +181,18 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
                 // Marcas de cuartos
                 for (q in 1..3) {
                     val x = w * q / 4f
-                    drawLine(Color.White.copy(alpha = 0.35f), Offset(x, h * 0.72f), Offset(x, h), strokeWidth = 2f)
+                    drawLine(Color.White.copy(alpha = 0.35f), Offset(x, h * 0.6f), Offset(x, h), strokeWidth = 2f)
                 }
                 // Marco (late en rojo en reserva)
                 val frame = if (low) colors.danger.copy(alpha = 0.4f + 0.6f * pulse) else colors.outline
                 drawRoundRect(frame, Offset.Zero, Size(w, h), r, style = Stroke(width = if (low) 3.dp.toPx() else 1.5.dp.toPx()))
             }
-            // Porcentaje grande sobre el tanque
-            Text(
-                levelPercent?.let { "${(level.value * 100).roundToInt()}%" } ?: "N/D",
-                color = if (levelPercent == null) colors.secondaryText else Color.White,
-                fontSize = 30.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp, bottom = 14.dp),
-            )
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                Text("E", color = if (low) colors.danger else colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Text("½", color = colors.secondaryText, fontSize = 11.sp)
-                Spacer(Modifier.weight(1f))
-                Text("F", color = colors.secondaryText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            val liters = levelPercent?.let { it / 100.0 * RangeEstimator.CIVIC_2013_TANK_LITERS }
+            if (liters != null) {
+                Text(
+                    "≈ ${liters.roundToInt()} L", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+                )
             }
         }
     }
