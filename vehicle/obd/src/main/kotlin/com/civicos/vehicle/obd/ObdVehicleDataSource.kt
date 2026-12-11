@@ -71,6 +71,8 @@ class ObdVehicleDataSource(
         StandardPid.COOLANT_TEMP, StandardPid.INTAKE_AIR_TEMP, StandardPid.INTAKE_MANIFOLD_PRESSURE,
         StandardPid.FUEL_LEVEL, StandardPid.CONTROL_MODULE_VOLTAGE,
         StandardPid.ENGINE_OIL_TEMP, StandardPid.SHORT_TERM_FUEL_TRIM_B1, StandardPid.LONG_TERM_FUEL_TRIM_B1,
+        // Si la ECU no soporta 0146 no se muestra temperatura exterior (nunca se sustituye por la de admisión).
+        StandardPid.AMBIENT_AIR_TEMP,
     )
 
     override suspend fun start() {
@@ -186,6 +188,7 @@ class ObdVehicleDataSource(
                     fuelRateLitersPerHour = RangeEstimator.fuelRateFromMaf(value),
                 )
                 StandardPid.ENGINE_OIL_TEMP -> s.copy(oilTempC = value)
+                StandardPid.AMBIENT_AIR_TEMP -> s.copy(outsideTempC = value)
                 StandardPid.SHORT_TERM_FUEL_TRIM_B1 -> s.copy(shortTermFuelTrimPercent = value)
                 StandardPid.LONG_TERM_FUEL_TRIM_B1 -> s.copy(longTermFuelTrimPercent = value)
             }

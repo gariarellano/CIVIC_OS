@@ -10,6 +10,8 @@
   foto de la falla, permanentes), sólo con el auto detenido y el motor apagado; queda en el registro.
 - Mapa de OpenStreetMap (osmdroid) en la tarjeta de navegación con posición GPS. Guarda los mosaicos que
   ves para usarlos sin internet y acepta archivos `.mbtiles` en `Android/data/com.civicos.app/files/maps`.
+- Temperatura exterior en la barra superior desde el PID 0146, sólo si la ECU lo reporta como soportado.
+  Si no lo soporta no se muestra (no se usa la temperatura de admisión en su lugar).
 ### Cambiado
 - Los faros se encienden al detectar el arranque (también al reconectar el OBD2) y la presentación se
   repite cuando el estéreo despierta de la pantalla apagada.

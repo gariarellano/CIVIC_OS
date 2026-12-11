@@ -55,6 +55,7 @@ class Elm327ResponseParserTest {
         assertEquals(90.0, Elm327ResponseParser.decodePid(data("41 05 82"), StandardPid.COOLANT_TEMP)!!, 0.001)
         assertEquals(-40.0, Elm327ResponseParser.decodePid(data("41 0F 00"), StandardPid.INTAKE_AIR_TEMP)!!, 0.001)
         assertEquals(100.0, Elm327ResponseParser.decodePid(data("41 5C 8C"), StandardPid.ENGINE_OIL_TEMP)!!, 0.001)
+        assertEquals(28.0, Elm327ResponseParser.decodePid(data("41 46 44"), StandardPid.AMBIENT_AIR_TEMP)!!, 0.001)
     }
 
     @Test
