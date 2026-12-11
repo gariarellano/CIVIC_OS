@@ -1,6 +1,31 @@
 package com.civicos.feature.dashboard
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import com.civicos.core.designsystem.IntroState
+import com.civicos.core.designsystem.LocalAnimationsEnabled
+import com.civicos.core.designsystem.rememberBlink
+import com.civicos.core.designsystem.rememberCountUp
+import com.civicos.core.model.VehicleWarning
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,6 +73,7 @@ import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.LinearMeter
 import com.civicos.core.model.BatteryHealthEvaluator
+import com.civicos.core.model.ChargingAssessment
 import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.FuelEconomy
 import com.civicos.core.model.RangeEstimator
@@ -97,24 +123,43 @@ private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
     val colors = CivicTheme.colors
     val s = state.snapshot
     val units = state.preferences.units
+    val animate = LocalAnimationsEnabled.current
+    // La presentación (auto entrando y barrido de agujas) se hace una vez por arranque.
+    val firstShow = remember { val first = !IntroState.played; IntroState.played = true; first }
+
+    // Respiración del resplandor rojo: más rápida a más RPM. Se actualiza a ~30 fps y sólo redibuja el Canvas.
+    var breathPhase by remember { mutableFloatStateOf(0f) }
+    val rpmForBreath by rememberUpdatedState(s.rpm ?: 0.0)
+    if (animate) {
+        LaunchedEffect(Unit) {
+            var last = withFrameMillis { it }
+            while (true) {
+                delay(33)
+                val now = withFrameMillis { it }
+                val hz = 0.25f + (rpmForBreath / 7000.0).toFloat().coerceIn(0f, 1f) * 1.6f
+                breathPhase = (breathPhase + (now - last) / 1000f * hz) % 1f
+                last = now
+            }
+        }
+    }
+
     Box(modifier) {
-        // Resplandor rojo y piso reflejante (dibujo estático: barato para el GPU).
         Canvas(Modifier.fillMaxSize()) {
+            val breath = if (animate) 0.5f + 0.5f * sin(breathPhase * 2f * PI.toFloat()) else 0.5f
             drawRect(
                 Brush.radialGradient(
-                    listOf(colors.primary.copy(alpha = 0.28f), Color.Transparent),
-                    center = Offset(size.width / 2, size.height * 0.86f), radius = size.width * 0.42f,
+                    listOf(colors.primary.copy(alpha = 0.18f + 0.18f * breath), Color.Transparent),
+                    center = Offset(size.width / 2, size.height * 0.86f), radius = size.width * (0.38f + 0.06f * breath),
                 ),
             )
             drawLine(
-                Brush.horizontalGradient(listOf(Color.Transparent, colors.primary.copy(alpha = 0.6f), Color.Transparent)),
+                Brush.horizontalGradient(listOf(Color.Transparent, colors.primary.copy(alpha = 0.45f + 0.3f * breath), Color.Transparent)),
                 Offset(size.width * 0.15f, size.height * 0.80f), Offset(size.width * 0.85f, size.height * 0.80f), strokeWidth = 2f,
             )
         }
-        Image(
-            painter = painterResource(R.drawable.civic_hero),
-            contentDescription = "Honda Civic 2013 negro",
-            contentScale = ContentScale.Fit,
+        AnimatedCar(
+            engineRunning = s.engineRunning == true,
+            slideIn = firstShow && animate,
             modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.66f).padding(top = 8.dp),
         )
         GaugeBubble(Modifier.align(Alignment.CenterStart)) {
@@ -125,6 +170,7 @@ private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
                 valueText = UnitFormatter.speed(s.speedKmh, units.speed),
                 unit = units.speed.symbol,
                 label = "Velocidad",
+                startupSweep = firstShow,
                 modifier = Modifier.size(230.dp),
             )
             GearBadge(state, Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
@@ -136,18 +182,125 @@ private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
                 valueText = s.rpm?.let { String.format(Locale.US, "%.1f", it / 1000.0) } ?: "N/D",
                 unit = "x1000 rpm",
                 label = "RPM",
-                dangerFrom = 6.8f,
+                dangerFrom = 6f,
+                startupSweep = firstShow,
                 modifier = Modifier.size(230.dp),
             )
         }
         val warning = state.warnings.firstOrNull()
         if (warning != null) {
+            val critical = warning == VehicleWarning.OVERHEATING || warning == VehicleWarning.LOW_BATTERY
+            val tint = if (critical) colors.danger else colors.warning
+            val blink = rememberBlink(critical)
             Box(
-                Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(50)).background(colors.warning.copy(alpha = 0.18f))
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
+                Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = blink }.clip(RoundedCornerShape(50))
+                    .background(tint.copy(alpha = 0.2f)).padding(horizontal = 18.dp, vertical = 8.dp),
             ) {
-                Text("⚠ ${warning.label}" + if (s.source.isSimulated) " (simulado)" else "", color = colors.warning, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                Text("⚠ ${warning.label}" + if (s.source.isSimulated) " (simulado)" else "", color = tint, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
+        }
+    }
+}
+
+/**
+ * Foto del Civic con efectos ligeros: entrada deslizándose, faros y calaveras
+ * que se encienden con un destello al arrancar el motor y un brillo que
+ * recorre la carrocería cada pocos segundos. Las posiciones de las luces son
+ * fracciones de la imagen civic_hero (900 × 575, auto mirando a la izquierda).
+ */
+@Composable
+private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modifier) {
+    val animate = LocalAnimationsEnabled.current
+    val enter = remember { Animatable(if (slideIn) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (slideIn) enter.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+    }
+
+    // Intensidad de las luces: destello al arrancar y luego encendidas suaves.
+    val lights = remember { Animatable(if (engineRunning && IntroState.lastEngineRunning == true) 0.55f else 0f) }
+    LaunchedEffect(engineRunning, animate) {
+        // Se recuerda a nivel de proceso para no repetir el destello cada vez que se vuelve a Inicio.
+        val previous = IntroState.lastEngineRunning
+        IntroState.lastEngineRunning = engineRunning
+        when {
+            !engineRunning -> if (animate) lights.animateTo(0f, tween(500)) else lights.snapTo(0f)
+            !animate -> lights.snapTo(0.55f)
+            previous != true -> {
+                if (slideIn && previous == null) delay(700)
+                lights.snapTo(0f)
+                lights.animateTo(1f, tween(110))
+                lights.animateTo(0.25f, tween(130))
+                lights.animateTo(1f, tween(110))
+                lights.animateTo(0.55f, tween(700))
+            }
+        }
+    }
+
+    // Brillo que cruza la carrocería cada ~7 s.
+    val sheen = remember { Animatable(-1f) }
+    if (animate) {
+        LaunchedEffect(Unit) {
+            delay(if (slideIn) 1_400 else 2_500)
+            while (true) {
+                sheen.snapTo(0f)
+                sheen.animateTo(1f, tween(1_300, easing = LinearEasing))
+                sheen.snapTo(-1f)
+                delay(7_000)
+            }
+        }
+    }
+
+    Box(
+        modifier
+            .aspectRatio(900f / 575f)
+            .graphicsLayer {
+                translationX = -size.width * 0.35f * (1f - enter.value)
+                alpha = enter.value
+            },
+    ) {
+        Image(
+            painter = painterResource(R.drawable.civic_hero),
+            contentDescription = "Honda Civic 2013 negro",
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier
+                .fillMaxSize()
+                // Capa propia para que el brillo sólo pinte sobre el auto (SrcAtop).
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    val p = sheen.value
+                    if (p >= 0f) {
+                        val w = size.width
+                        val x = -0.3f * w + p * 1.6f * w
+                        drawRect(
+                            Brush.linearGradient(
+                                listOf(Color.Transparent, Color.White.copy(alpha = 0.32f), Color.Transparent),
+                                start = Offset(x - w * 0.12f, 0f), end = Offset(x + w * 0.12f, size.height * 0.4f),
+                            ),
+                            size = Size(w, size.height * 0.74f),
+                            blendMode = BlendMode.SrcAtop,
+                        )
+                    }
+                },
+        )
+        Canvas(Modifier.fillMaxSize()) {
+            val l = lights.value
+            if (l <= 0.01f) return@Canvas
+            fun glow(cx: Float, cy: Float, radius: Float, color: Color, strength: Float) {
+                val c = Offset(size.width * cx, size.height * cy)
+                drawCircle(
+                    Brush.radialGradient(listOf(color.copy(alpha = strength * l), Color.Transparent), center = c, radius = size.width * radius),
+                    radius = size.width * radius, center = c,
+                )
+            }
+            // Faro delantero (izquierda) y su haz.
+            glow(0.255f, 0.43f, 0.11f, Color(0xFFE8F4FF), 0.85f)
+            glow(0.215f, 0.44f, 0.035f, Color.White, 1f)
+            glow(0.34f, 0.405f, 0.03f, Color(0xFFFFB347), 0.7f)
+            // Luz de la defensa delantera.
+            glow(0.12f, 0.6f, 0.05f, Color(0xFFE8F4FF), 0.35f)
+            // Calavera trasera (extremo derecho).
+            glow(0.975f, 0.18f, 0.07f, Color(0xFFFF2030), 0.9f)
         }
     }
 }
@@ -191,17 +344,18 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
         val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal) else RangeEstimator.estimateRangeKm(s.fuelLevelPercent)
         StatCard(
             Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
-            UnitFormatter.distance(range, units.distance), Modifier.weight(1f),
+            UnitFormatter.distance(rememberCountUp(range), units.distance), Modifier.weight(1f),
         ) { onOpenVehicleTab(VehicleTab.TRIPS) }
         val fuel = s.fuelLevelPercent
         StatCard(
-            Icons.Outlined.LocalGasStation, "Nivel de combustible", UnitFormatter.percent(fuel), Modifier.weight(1f),
+            Icons.Outlined.LocalGasStation, "Nivel de combustible", UnitFormatter.percent(rememberCountUp(fuel)), Modifier.weight(1f),
             meter = fuel?.let { (it / 100).toFloat() },
             meterColor = if ((fuel ?: 100.0) <= WarningEvaluator.LOW_FUEL_PERCENT) colors.danger else colors.success,
         ) { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) }
         val coolant = s.coolantTempC
         StatCard(
-            Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(coolant, units.temperature), Modifier.weight(1f),
+            Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(rememberCountUp(coolant), units.temperature), Modifier.weight(1f),
+            blink = coolant != null && coolant >= WarningEvaluator.OVERHEAT_C,
             valueColor = when {
                 coolant == null -> colors.secondaryText
                 coolant >= WarningEvaluator.OVERHEAT_C -> colors.danger
@@ -212,8 +366,9 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
         val v = s.batteryVoltage
         val assessment = BatteryHealthEvaluator.assess(v, s.engineRunning)
         StatCard(
-            Icons.Outlined.BatteryChargingFull, "Voltaje", UnitFormatter.voltage(v), Modifier.weight(1f),
+            Icons.Outlined.BatteryChargingFull, "Voltaje", UnitFormatter.voltage(rememberCountUp(v)), Modifier.weight(1f),
             valueColor = if (v == null) colors.secondaryText else colors.severity(assessment.severity),
+            blink = assessment == ChargingAssessment.DISCHARGED || assessment == ChargingAssessment.NOT_CHARGING,
         ) { onOpenVehicleTab(VehicleTab.BATTERY) }
     }
 }
@@ -227,8 +382,11 @@ private fun StatCard(
     valueColor: Color = CivicTheme.colors.text,
     meter: Float? = null,
     meterColor: Color = CivicTheme.colors.success,
+    /** Parpadeo en rojo para alertas críticas (sobrecalentamiento, batería). */
+    blink: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val blinkAlpha = rememberBlink(blink)
     val colors = CivicTheme.colors
     CivicCard(modifier.fillMaxWidth(), onClick = onClick, padding = 12.dp) {
         Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +394,7 @@ private fun StatCard(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(label, color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
-                Text(value, color = valueColor, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(value, color = valueColor, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = blinkAlpha })
                 if (meter != null) {
                     Spacer(Modifier.height(4.dp))
                     LinearMeter(meter, meterColor, height = 6.dp)
@@ -252,7 +410,7 @@ private fun ConsumptionCard(state: VehicleUiState, onClick: () -> Unit, modifier
     val s = state.snapshot
     val distanceUnit = state.preferences.units.distance
     val economyUnit = UnitFormatter.economyUnit(distanceUnit)
-    val instant = FuelEconomy.instantKmPerLiter(s.speedKmh, s.fuelRateLitersPerHour)
+    val instant = rememberCountUp(FuelEconomy.instantKmPerLiter(s.speedKmh, s.fuelRateLitersPerHour))
     val idle = s.engineRunning == true && (s.speedKmh ?: 0.0) < FuelEconomy.MIN_SPEED_KMH
     val trip = state.currentTrip
     CivicCard(modifier, onClick = onClick, padding = 14.dp) {

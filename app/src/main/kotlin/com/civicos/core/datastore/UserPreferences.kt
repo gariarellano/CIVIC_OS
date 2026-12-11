@@ -23,6 +23,8 @@ data class UserPreferences(
     val obdAutoReconnect: Boolean = true,
     /** Umbral de alerta de voltaje con motor apagado. */
     val lowVoltageAlert: Double = 12.0,
+    /** Animaciones del tablero (se pueden apagar si el estéreo va lento). */
+    val animationsEnabled: Boolean = true,
 ) {
     companion object {
         val POLL_OPTIONS_MS = listOf(250L, 500L, 1000L)

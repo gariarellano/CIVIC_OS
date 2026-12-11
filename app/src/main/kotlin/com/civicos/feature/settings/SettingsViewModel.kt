@@ -38,4 +38,5 @@ class SettingsViewModel @Inject constructor(
     fun setFastPoll(ms: Long) = save { this.setObdFastPollMs(ms) }
     fun setAutoReconnect(enabled: Boolean) = save { this.setObdAutoReconnect(enabled) }
     fun setLowVoltageAlert(v: Double) = save { this.setLowVoltageAlert(v) }
+    fun setAnimationsEnabled(enabled: Boolean) = save { this.setAnimationsEnabled(enabled) }
 }

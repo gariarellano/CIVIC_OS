@@ -32,6 +32,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.FixedDesignCanvas
+import com.civicos.core.designsystem.LocalAnimationsEnabled
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
 import com.civicos.feature.dashboard.HomeScreen
 import com.civicos.feature.developer.DeveloperScreen
 import com.civicos.feature.obd.ObdConnectionScreen
@@ -150,11 +154,18 @@ private fun ContentNavHost(
     launcher: LauncherViewModel,
     openShortcut: (DockShortcut) -> Unit,
 ) {
+    val animate = LocalAnimationsEnabled.current
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
-        enterTransition = { fadeIn(tween(200)) },
-        exitTransition = { fadeOut(tween(120)) },
+        enterTransition = {
+            if (animate) fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.97f) else EnterTransition.None
+        },
+        exitTransition = { if (animate) fadeOut(tween(140)) else ExitTransition.None },
+        popEnterTransition = {
+            if (animate) fadeIn(tween(240)) + scaleIn(tween(240), initialScale = 0.97f) else EnterTransition.None
+        },
+        popExitTransition = { if (animate) fadeOut(tween(140)) else ExitTransition.None },
     ) {
         composable(Routes.HOME) {
             HomeScreen(

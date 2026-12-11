@@ -37,6 +37,7 @@ class UserPreferencesRepository @Inject constructor(
         val obdFastPoll = longPreferencesKey("obd_fast_poll_ms")
         val obdAutoReconnect = booleanPreferencesKey("obd_auto_reconnect")
         val lowVoltageAlert = doublePreferencesKey("low_voltage_alert")
+        val animations = booleanPreferencesKey("animations_enabled")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -57,6 +58,7 @@ class UserPreferencesRepository @Inject constructor(
                 obdFastPollMs = p[Keys.obdFastPoll] ?: UserPreferences.DEFAULT.obdFastPollMs,
                 obdAutoReconnect = p[Keys.obdAutoReconnect] ?: true,
                 lowVoltageAlert = p[Keys.lowVoltageAlert] ?: UserPreferences.DEFAULT.lowVoltageAlert,
+                animationsEnabled = p[Keys.animations] ?: true,
             )
         }
 
@@ -69,6 +71,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setObdFastPollMs(ms: Long) = dataStore.edit { it[Keys.obdFastPoll] = ms }
     suspend fun setObdAutoReconnect(enabled: Boolean) = dataStore.edit { it[Keys.obdAutoReconnect] = enabled }
     suspend fun setLowVoltageAlert(volts: Double) = dataStore.edit { it[Keys.lowVoltageAlert] = volts }
+    suspend fun setAnimationsEnabled(enabled: Boolean) = dataStore.edit { it[Keys.animations] = enabled }
 
     suspend fun setObdAdapter(address: String, name: String?) = dataStore.edit {
         it[Keys.obdAddress] = address

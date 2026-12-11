@@ -1,6 +1,8 @@
 package com.civicos
 
 import android.os.Bundle
+import androidx.compose.runtime.CompositionLocalProvider
+import com.civicos.core.designsystem.LocalAnimationsEnabled
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,7 +40,9 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
             CivicOsTheme(darkTheme = dark) {
-                CivicOsRoot()
+                CompositionLocalProvider(LocalAnimationsEnabled provides (prefs?.animationsEnabled ?: true)) {
+                    CivicOsRoot()
+                }
             }
         }
     }

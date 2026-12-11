@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] — 2026-12-11
+### Añadido
+- Animaciones ligeras (se apagan en Ajustes > Apariencia > Animaciones):
+  faros y calaveras que se encienden con destello al arrancar el motor; resplandor bajo el auto que
+  "respira" más rápido con las RPM; brillo que cruza la carrocería cada ~7 s; el auto entra deslizándose
+  al abrir la app; barrido de agujas al máximo y regreso; agujas con interpolación suave y punta brillante;
+  zona roja que pulsa arriba de 6000 rpm; transiciones entre pestañas y pantallas; alertas que parpadean en
+  rojo (sobrecalentamiento y batería); números que cuentan hacia arriba al aparecer.
+- Diseñadas para el GPU del RK3326: sólo redibujan Canvas o capas (~30 fps para la respiración).
+
 ## [0.3.0] — 2026-12-10
 ### Añadido
 - Consumo instantáneo y promedio del viaje (km/L, o mpg con millas) calculado con el sensor MAF; tarjeta

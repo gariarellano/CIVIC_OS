@@ -88,6 +88,10 @@ fun SettingsScreen(
             SettingRow("Tema", subtitle = "Modo nocturno (oscuro) o diurno (claro)") {
                 OptionSelector(ThemeMode.entries, prefs.themeMode, { it.label }, viewModel::setThemeMode)
             }
+            SwitchRow(
+                "Animaciones", prefs.animationsEnabled, viewModel::setAnimationsEnabled,
+                subtitle = "Luces, brillo del auto, agujas y transiciones. Apágalas si el estéreo se siente lento.",
+            )
         }
 
         CivicCard(Modifier.fillMaxWidth()) {
