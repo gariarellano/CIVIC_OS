@@ -117,11 +117,11 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
             CivicCard(Modifier.weight(1f).fillMaxHeight()) {
                 SectionTitle("Seguridad")
                 Spacer(Modifier.height(6.dp))
-                InfoBanner("Sólo lectura: no se borran códigos ni se escribe en las ECU.", colors.success, Icons.Outlined.Security)
+                InfoBanner("Sólo lectura: nunca escribe en las computadoras del auto. Borrar códigos sólo se hace si tú lo pides en Diagnóstico, con el auto apagado.", colors.success, Icons.Outlined.Security)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "Empareje el adaptador desde los ajustes de Bluetooth de Android (PIN habitual 1234 o 0000) y desconéctelo cuando el vehículo quede apagado por mucho tiempo.",
-                    style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                    "Empareja el adaptador desde el Bluetooth de Android (PIN 1234 o 0000) y desconéctalo si el auto va a estar apagado mucho tiempo.",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
             }
         }

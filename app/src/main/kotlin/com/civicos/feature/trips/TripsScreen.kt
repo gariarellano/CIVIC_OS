@@ -63,7 +63,7 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CivicCard(Modifier.weight(1f).fillMaxHeight()) {
-                SectionTitle("Consumo ahora") { DataSourceBadge(s.source, state.isStale) }
+                SectionTitle("Ahora") { DataSourceBadge(s.source, state.isStale) }
                 Spacer(Modifier.height(8.dp))
                 when {
                     instant != null -> MetricTile("Instantáneo", UnitFormatter.economy(instant, distanceUnit), unit = economyUnit)
@@ -89,8 +89,12 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Combustible: ${UnitFormatter.decimal(trip.fuelLiters, 2, " L")} · Ralentí: ${UnitFormatter.duration(trip.idleMs)} · Máx: ${UnitFormatter.speed(trip.maxSpeedKmh, state.preferences.units.speed)} ${state.preferences.units.speed.symbol}",
-                        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+                        "Combustible: ${UnitFormatter.decimal(trip.fuelLiters, 2, " L")} · Ralentí: ${UnitFormatter.duration(trip.idleMs)}",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, maxLines = 1,
+                    )
+                    Text(
+                        "Velocidad máxima: ${UnitFormatter.speed(trip.maxSpeedKmh, state.preferences.units.speed)}\u00A0${state.preferences.units.speed.symbol}",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, maxLines = 1,
                     )
                     Spacer(Modifier.height(10.dp))
                     CivicButton("Terminar viaje", onClick = viewModel::finishCurrentTrip, icon = Icons.Outlined.Flag, outlined = true)

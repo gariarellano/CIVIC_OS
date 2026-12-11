@@ -13,7 +13,7 @@ class MaintenanceTest {
     private fun ms(y: Int, m: Int, d: Int) = LocalDate.of(y, m, d).atStartOfDay(zone).toInstant().toEpochMilli()
 
     private fun oil(dateMs: Long, km: Double?) =
-        MaintenanceRecord(item = MaintenanceItem.OIL, dateMs = dateMs, odometerKm = km, cost = null, shop = null)
+        MaintenanceRecord(item = MaintenanceItem.OIL, dateMs = dateMs, odometerKm = km)
 
     @Test
     fun neverDone_isUnknown() {
@@ -66,7 +66,7 @@ class MaintenanceTest {
         assertEquals(1_000.0, s.remainingKm!!, 0.001) // 8000 * 0.75 = 6000
         assertEquals("x", s.severeReason)
         val air = MaintenanceEvaluator.evaluate(
-            MaintenanceItem.AIR_FILTER, interval, last.copy(item = MaintenanceItem.AIR_FILTER), 105_000.0, ms(2026, 11, 2),
+            MaintenanceItem.TUNE_UP, interval, last.copy(item = MaintenanceItem.TUNE_UP), 105_000.0, ms(2026, 11, 2),
             severeReason = "x", zone = zone,
         )
         assertEquals(3_000.0, air.remainingKm!!, 0.001)
@@ -86,12 +86,15 @@ class MaintenanceTest {
         val now = ms(2026, 11, 20)
         val oilSoon = MaintenanceEvaluator.evaluate(MaintenanceItem.OIL, MaintenanceInterval(7_500, null), oil(now, 100_000.0), 107_200.0, now, zone = zone)
         val airOk = MaintenanceEvaluator.evaluate(
-            MaintenanceItem.AIR_FILTER, MaintenanceInterval(20_000, null),
-            oil(now, 100_000.0).copy(item = MaintenanceItem.AIR_FILTER), 107_200.0, now, zone = zone,
+            MaintenanceItem.TUNE_UP, MaintenanceInterval(20_000, null),
+            oil(now, 100_000.0).copy(item = MaintenanceItem.TUNE_UP), 107_200.0, now, zone = zone,
         )
-        val unknown = MaintenanceEvaluator.evaluate(MaintenanceItem.SPARK_PLUGS, MaintenanceInterval(100_000, null), null, 107_200.0, now, zone = zone)
+        val unknown = MaintenanceEvaluator.evaluate(MaintenanceItem.BRAKES_TIRES, MaintenanceInterval(100_000, null), null, 107_200.0, now, zone = zone)
         assertEquals(MaintenanceItem.OIL, MaintenanceEvaluator.nextService(listOf(airOk, unknown, oilSoon))?.item)
-        assertEquals(listOf(MaintenanceItem.OIL), MaintenanceEvaluator.reminders(listOf(airOk, unknown, oilSoon)).map { it.item })
+        // Al arrancar sólo se avisa lo que ya toca.
+        assertTrue(MaintenanceEvaluator.reminders(listOf(airOk, unknown, oilSoon)).isEmpty())
+        val oilDue = MaintenanceEvaluator.evaluate(MaintenanceItem.OIL, MaintenanceInterval(7_500, null), oil(now, 100_000.0), 107_600.0, now, zone = zone)
+        assertEquals(listOf(MaintenanceItem.OIL), MaintenanceEvaluator.reminders(listOf(airOk, unknown, oilDue)).map { it.item })
     }
 
     @Test

@@ -94,14 +94,18 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
                 Text("Aún no hay suficientes muestras (se guarda una cada 15 s).", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
             } else {
                 LineChart(
-                    history.map { it.voltage.toFloat() }, Modifier.fillMaxWidth().height(140.dp),
-                    color = colors.primary, minValue = 11f, maxValue = 15.5f,
+                    history.map { it.voltage.toFloat() }, Modifier.fillMaxWidth().height(160.dp),
+                    color = colors.accent, minValue = 11f, maxValue = 15.5f,
                     thresholds = listOf(alertThreshold.toFloat() to colors.danger, 15f to colors.danger, 13.2f to colors.success),
                 )
                 Text(
                     "${history.size} muestras · desde ${TimeFormat.dateTime(history.first().timestampMs)}" +
                         if (history.any { it.simulated }) " · incluye datos SIMULADOS" else "",
-                    style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                    style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+                )
+                Text(
+                    "Línea verde: carga correcta (13.2 V). Líneas rojas: voltaje bajo y sobrecarga (15 V).",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
             }
         }

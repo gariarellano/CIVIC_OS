@@ -144,7 +144,10 @@ fun LineChart(
     thresholds: List<Pair<Float, Color>> = emptyList(),
 ) {
     val colors = CivicTheme.colors
+    // Muchas muestras (24 h cada 15 s) se promedian en grupos para que la línea se lea.
+    val points = remember(values) { downsample(values, MAX_CHART_POINTS) }
     Canvas(modifier) {
+        val values = points
         val gridColor = colors.outline.copy(alpha = 0.5f)
         for (i in 0..3) {
             val y = size.height * i / 3f
@@ -163,6 +166,26 @@ fun LineChart(
             val p = Offset(i * stepX, yOf(v.coerceIn(lo, hi)))
             if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
         }
-        drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+        // Relleno suave bajo la línea
+        val fill = androidx.compose.ui.graphics.Path().apply {
+            addPath(path)
+            lineTo((values.size - 1) * stepX, size.height)
+            lineTo(0f, size.height)
+            close()
+        }
+        drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(color.copy(alpha = 0.25f), Color.Transparent)))
+        drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+    }
+}
+
+private const val MAX_CHART_POINTS = 180
+
+private fun downsample(values: List<Float>, max: Int): List<Float> {
+    if (values.size <= max) return values
+    val bucket = values.size.toFloat() / max
+    return List(max) { i ->
+        val from = (i * bucket).toInt()
+        val to = ((i + 1) * bucket).toInt().coerceAtMost(values.size).coerceAtLeast(from + 1)
+        values.subList(from, to).average().toFloat()
     }
 }

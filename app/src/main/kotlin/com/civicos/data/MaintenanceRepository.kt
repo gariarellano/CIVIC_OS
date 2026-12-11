@@ -147,7 +147,7 @@ class MaintenanceRepository @Inject constructor(
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _startupReminder = MutableStateFlow<List<MaintenanceStatus>>(emptyList())
-    /** Servicios por vencer que se muestran una vez al arrancar el motor. */
+    /** Servicios que ya tocan; se muestran una vez al arrancar el motor. */
     val startupReminder: StateFlow<List<MaintenanceStatus>> = _startupReminder.asStateFlow()
 
     init {
@@ -218,13 +218,10 @@ class MaintenanceRepository @Inject constructor(
         }
     }
 
-    fun markDone(item: MaintenanceItem, dateMs: Long, odometerKm: Double?, cost: Double?, shop: String?) {
+    fun markDone(item: MaintenanceItem, dateMs: Long, odometerKm: Double?) {
         scope.launch {
             dao.insertRecord(
-                MaintenanceRecordEntity(
-                    item = item.name, dateMs = dateMs, odometerKm = odometerKm,
-                    cost = cost, shop = shop?.trim()?.takeIf { it.isNotEmpty() },
-                ),
+                MaintenanceRecordEntity(item = item.name, dateMs = dateMs, odometerKm = odometerKm, cost = null, shop = null),
             )
             if (item == MaintenanceItem.OIL) dataStore.edit { it[Keys.hotSeconds] = 0L }
         }
@@ -254,7 +251,7 @@ class MaintenanceRepository @Inject constructor(
 
     private fun MaintenanceRecordEntity.toModel(): MaintenanceRecord? {
         val kind = MaintenanceItem.entries.firstOrNull { it.name == item } ?: return null
-        return MaintenanceRecord(id, kind, dateMs, odometerKm, cost, shop)
+        return MaintenanceRecord(id, kind, dateMs, odometerKm)
     }
 
     private companion object {

@@ -6,7 +6,8 @@ import kotlin.math.roundToLong
 
 /**
  * Servicios de mantenimiento del Civic LX 2013 (1.8 R18Z1, automático 5 vel.).
- * Los intervalos son sugerencias editables por el usuario; no vienen del auto.
+ * Lista corta a propósito: los tres servicios que más importan. Los intervalos
+ * son sugerencias generales; no vienen del auto.
  * Todas las distancias de mantenimiento se manejan en kilómetros.
  */
 enum class MaintenanceItem(
@@ -18,20 +19,11 @@ enum class MaintenanceItem(
     val hint: String,
 ) {
     OIL(
-        "Aceite y filtro de aceite", "Cambio de aceite", 7_500, 6,
-        "Aceite 0W-20. Entre 5,000 y 10,000 km según el uso; se adelanta solo con uso pesado.",
+        "Cambio de aceite", "Cambio de aceite", 5_000, 6,
+        "Aceite 0W-20 y filtro. Se adelanta solo si detecta uso pesado.",
     ),
-    AIR_FILTER("Filtro de aire del motor", "Filtro de aire", 20_000, null, "Antes si manejas en terracería o con mucho polvo."),
-    CABIN_FILTER("Filtro de cabina (A/C)", "Filtro de cabina", 20_000, null, "Detrás de la guantera. Mejora el aire acondicionado."),
-    TIRE_ROTATION("Rotación de llantas", "Rotación de llantas", 10_000, null, "Aprovecha para revisar presión y desgaste."),
-    SPARK_PLUGS("Bujías", "Cambio de bujías", 100_000, null, "Bujías de iridio."),
-    BRAKE_FLUID("Líquido de frenos", "Líquido de frenos", null, 24, "DOT 3 o DOT 4. Absorbe humedad con el tiempo."),
-    COOLANT("Anticongelante", "Anticongelante", 100_000, 60, "Honda Type 2 (azul), sin mezclar con otros."),
-    DRIVE_BELT("Banda de accesorios", "Revisión de banda", 100_000, null, "Revisar grietas, ruido y tensión."),
-    TRANSMISSION_FLUID("Aceite de transmisión automática", "Aceite de transmisión", 50_000, null, "Sólo Honda ATF DW-1."),
-    TUNE_UP("Afinación", "Afinación", null, 12, "Revisión general en el taller."),
-    EMISSIONS_CHECK("Verificación vehicular", "Verificación", null, 6, "Ajusta los meses según lo que pida tu estado."),
-    INSURANCE("Seguro del auto", "Renovar seguro", null, 12, "Fecha de renovación de la póliza."),
+    TUNE_UP("Afinación (filtros y bujías)", "Afinación", 20_000, null, "Filtro de aire, filtro de cabina y bujías."),
+    BRAKES_TIRES("Frenos y llantas", "Revisión de frenos y llantas", 10_000, null, "Revisar balatas, rotar llantas y checar presión."),
     ;
 
     val defaultInterval: MaintenanceInterval get() = MaintenanceInterval(defaultKm, defaultMonths)
@@ -48,8 +40,6 @@ data class MaintenanceRecord(
     val item: MaintenanceItem,
     val dateMs: Long,
     val odometerKm: Double?,
-    val cost: Double?,
-    val shop: String?,
 )
 
 enum class MaintenanceLevel { OK, SOON, DUE, UNKNOWN }
@@ -184,9 +174,9 @@ object MaintenanceEvaluator {
             .sortedWith(compareByDescending<MaintenanceStatus> { it.level.urgency }.thenByDescending { it.usedFraction })
             .firstOrNull()
 
-    /** Servicios que merecen un aviso al arrancar (por vencer o vencidos), del más urgente al menos. */
+    /** Servicios que ya tocan (vencidos), para el aviso al arrancar, del más urgente al menos. */
     fun reminders(statuses: List<MaintenanceStatus>): List<MaintenanceStatus> =
-        statuses.filter { it.level == MaintenanceLevel.DUE || it.level == MaintenanceLevel.SOON }
+        statuses.filter { it.level == MaintenanceLevel.DUE }
             .sortedWith(compareByDescending<MaintenanceStatus> { it.level.urgency }.thenByDescending { it.usedFraction })
 
     private val MaintenanceLevel.urgency: Int

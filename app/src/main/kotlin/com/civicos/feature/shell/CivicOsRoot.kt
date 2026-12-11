@@ -166,7 +166,7 @@ fun MainShell(
     }
 }
 
-/** Aviso al arrancar con los servicios por vencer. Se cierra solo a los 15 s. */
+/** Aviso al arrancar con los servicios que ya tocan. Se cierra solo a los 15 s. */
 @Composable
 private fun ServiceReminderBanner(
     reminders: List<MaintenanceStatus>,
@@ -189,7 +189,7 @@ private fun ServiceReminderBanner(
         Icon(Icons.Outlined.Build, null, tint = tint, modifier = Modifier.size(40.dp))
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(if (urgent) "Mantenimiento pendiente" else "Mantenimiento por vencer", color = tint, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Ya toca mantenimiento", color = tint, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             reminders.take(3).forEach { Text(it.reminderText(), color = colors.text, fontSize = 22.sp) }
             if (reminders.size > 3) Text("y ${reminders.size - 3} más", color = colors.secondaryText, fontSize = 18.sp)
         }
@@ -259,8 +259,15 @@ private fun ContentNavHost(
                 onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
             )
         }
-        composable(Routes.OBD) { ObdConnectionScreen(state = state) }
-        composable(Routes.DEVELOPER) { DeveloperScreen(state = state) }
+        composable(Routes.OBD) {
+            // Se llega desde Ajustes: "atrás" regresa ahí.
+            BackHandler { nav.navigateSingle(Routes.SETTINGS) }
+            ObdConnectionScreen(state = state)
+        }
+        composable(Routes.DEVELOPER) {
+            BackHandler { nav.navigateSingle(Routes.SETTINGS) }
+            DeveloperScreen(state = state)
+        }
         composable(Routes.PENDING, arguments = listOf(navArgument("feature") { type = NavType.StringType })) { entry ->
             val feature = PendingFeature.entries.firstOrNull { it.name == entry.arguments?.getString("feature") }
                 ?: PendingFeature.ASSISTANT

@@ -2,17 +2,20 @@
 
 ## [0.6.0] — 2026-12-11
 ### Añadido
-- Control de mantenimiento (Vehículo > Mantenimiento): 12 servicios con intervalos sugeridos y editables
-  (por km, por meses o lo que llegue primero), barra verde/ámbar/roja y lo que falta para cada uno.
+- Mantenimiento sencillo (Vehículo > Mantenimiento): cambio de aceite (5,000 km o 6 meses), afinación con
+  filtros y bujías (20,000 km) y frenos y llantas (10,000 km), cada uno con barra de verde a rojo.
 - Kilometraje: se captura el del tablero y se le suman los km de los viajes reales con el OBD2.
   Se corrige en Ajustes o en Mantenimiento. Los viajes del simulador no suman km.
-- Botón "Hecho" que guarda fecha, km, costo y taller; historial con total gastado.
-- Aviso al arrancar el motor si hay servicios por vencer o vencidos, y tarjeta del próximo servicio en Inicio.
+- Botón "Hecho" que guarda fecha y km; historial de servicios.
+- Aviso al arrancar el motor sólo cuando un servicio ya toca, y tarjeta del próximo servicio en Inicio.
 - El aviso del aceite se adelanta (75 % del intervalo) con muchos viajes cortos o minutos con el motor
   arriba de 105 °C, medidos sólo con datos reales.
 ### Cambiado
-- Indicador de gasolina tipo tanque: se llena al aparecer, el borde del líquido se mece, brillo y burbujas,
-  color según el nivel y marco que late en reserva. Respeta el interruptor de animaciones.
+- Tarjeta de gasolina tipo tanque: la tarjeta se llena de líquido hasta el nivel real, con borde que se
+  mece, brillo, burbujas, color según el nivel y marco que late en reserva. Respeta el interruptor de animaciones.
+- Legibilidad en 1280×720: gráfica de voltaje promediada y en azul, textos pequeños más grandes, textos
+  que se partían en Consumo y viajes, aviso de seguridad del OBD2 actualizado, "atrás" en Conexión OBD2 y
+  Simulador regresa a Ajustes, y el diálogo "Hecho" se desplaza con el teclado abierto.
 - Base de datos versión 3 (migración sin pérdida de viajes ni historial).
 
 ## [0.5.0] — 2026-12-11

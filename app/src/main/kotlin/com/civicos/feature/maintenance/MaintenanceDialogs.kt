@@ -6,12 +6,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicTheme
-import com.civicos.core.model.MaintenanceInterval
 import com.civicos.core.model.MaintenanceItem
 import com.civicos.core.model.MaintenanceStatus
 import java.text.SimpleDateFormat
@@ -107,19 +107,17 @@ fun OdometerDialog(currentKm: Double?, onSave: (Double) -> Unit, onDismiss: () -
     )
 }
 
-/** Registrar un servicio hecho: fecha, km, costo y taller. */
+/** Registrar un servicio hecho: fecha y km. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DoneDialog(
     item: MaintenanceItem,
     currentKm: Double?,
-    onSave: (dateMs: Long, km: Double?, cost: Double?, shop: String?) -> Unit,
+    onSave: (dateMs: Long, km: Double?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = CivicTheme.colors
     var kmText by remember { mutableStateOf(currentKm?.roundToLong()?.toString() ?: "") }
-    var costText by remember { mutableStateOf("") }
-    var shop by remember { mutableStateOf("") }
     var dateMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var pickDate by remember { mutableStateOf(false) }
 
@@ -148,20 +146,13 @@ fun DoneDialog(
         icon = { Icon(Icons.Outlined.Build, null, tint = colors.success) },
         title = { Text("${item.label}: hecho", color = colors.text) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Desplazable: con el teclado abierto en 720 px el botón Guardar sigue alcanzable.
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Fecha: ${formatDay(dateMs)}", color = colors.text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     CivicButton("Cambiar", onClick = { pickDate = true }, icon = Icons.Outlined.CalendarMonth, outlined = true)
                 }
                 NumberField(kmText, { kmText = it }, "Kilometraje cuando se hizo", "km", Modifier.fillMaxWidth())
-                Row {
-                    NumberField(costText, { costText = it }, "Costo (opcional)", "$", Modifier.weight(1f))
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedTextField(
-                        value = shop, onValueChange = { shop = it.take(60) }, label = { Text("Taller (opcional)") },
-                        singleLine = true, colors = fieldColors(), modifier = Modifier.weight(1.4f),
-                    )
-                }
                 Text(
                     "Si no sabes los km, deja el campo vacío: el aviso de este servicio se contará sólo por fecha.",
                     color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
@@ -170,62 +161,11 @@ fun DoneDialog(
         },
         confirmButton = {
             CivicButton("Guardar", onClick = {
-                onSave(dateMs, parseNumber(kmText), parseNumber(costText), shop)
+                onSave(dateMs, parseNumber(kmText))
                 onDismiss()
             }, color = colors.success)
         },
         dismissButton = { CivicButton("Cancelar", onClick = onDismiss, outlined = true, color = colors.secondaryText) },
-    )
-}
-
-/** Editar cada cuánto se hace un servicio. */
-@Composable
-fun IntervalDialog(
-    item: MaintenanceItem,
-    interval: MaintenanceInterval,
-    onSave: (km: Int?, months: Int?) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = CivicTheme.colors
-    var kmText by remember { mutableStateOf(interval.km?.toString() ?: "") }
-    var monthsText by remember { mutableStateOf(interval.months?.toString() ?: "") }
-    val km = parseNumber(kmText)?.toInt()
-    val months = parseNumber(monthsText)?.toInt()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.cardElevated,
-        icon = { Icon(Icons.Outlined.Tune, null, tint = colors.primary) },
-        title = { Text(item.label, color = colors.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Lo que llegue primero. Deja vacío un campo para no medir por ese criterio.",
-                    color = colors.secondaryText, style = MaterialTheme.typography.bodyLarge,
-                )
-                Row {
-                    NumberField(kmText, { kmText = it }, "Cada", "km", Modifier.weight(1f))
-                    Spacer(Modifier.width(10.dp))
-                    NumberField(monthsText, { monthsText = it }, "o cada", "meses", Modifier.weight(1f))
-                }
-                val def = item.defaultInterval
-                Text(
-                    "Sugerido: " + listOfNotNull(def.km?.let { formatKm(it.toDouble()) }, def.months?.let { "$it meses" }).joinToString(" o ") +
-                        ". ${item.hint}",
-                    color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        },
-        confirmButton = {
-            CivicButton("Guardar", onClick = { onSave(km, months); onDismiss() }, enabled = (km ?: 0) > 0 || (months ?: 0) > 0)
-        },
-        dismissButton = {
-            Row {
-                CivicButton("Sugerido", onClick = { onReset(); onDismiss() }, outlined = true, color = colors.secondaryText)
-                Spacer(Modifier.width(8.dp))
-                CivicButton("Cancelar", onClick = onDismiss, outlined = true, color = colors.secondaryText)
-            }
-        },
     )
 }
 

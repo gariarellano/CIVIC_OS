@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
@@ -49,7 +48,6 @@ import com.civicos.core.model.MaintenanceLevel
 import com.civicos.core.model.MaintenanceRecord
 import com.civicos.core.model.MaintenanceStatus
 import com.civicos.feature.shell.VehicleUiState
-import java.util.Locale
 
 @Composable
 fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = hiltViewModel()) {
@@ -60,7 +58,6 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
 
     var editOdometer by remember { mutableStateOf(false) }
     var doneFor by remember { mutableStateOf<MaintenanceItem?>(null) }
-    var intervalFor by remember { mutableStateOf<MaintenanceStatus?>(null) }
     var deleteRecord by remember { mutableStateOf<MaintenanceRecord?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -94,12 +91,12 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Servicios")
             Text(
-                "Intervalos sugeridos para tu Civic 2013. Toca \"Intervalo\" para cambiarlos y \"Hecho\" cuando hagas el servicio.",
+                "Toca \"Hecho\" cuando hagas el servicio. La barra va de verde a rojo conforme se acerca.",
                 color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
             )
             statuses.forEachIndexed { index, status ->
                 if (index > 0) HorizontalDivider(color = colors.outline.copy(alpha = 0.4f))
-                ServiceRow(status, onDone = { doneFor = status.item }, onInterval = { intervalFor = status })
+                ServiceRow(status, onDone = { doneFor = status.item })
             }
         }
 
@@ -109,17 +106,12 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
             if (records.isEmpty()) {
                 Text("Todavía no hay servicios registrados.", color = colors.secondaryText, style = MaterialTheme.typography.bodyLarge)
             } else {
-                val total = records.mapNotNull { it.cost }.sum()
-                if (total > 0) {
-                    Text("Total gastado: ${money(total)}", color = colors.text, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(4.dp))
-                }
                 records.forEach { r ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(r.item.label, color = colors.text, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                listOfNotNull(formatDay(r.dateMs), r.odometerKm?.let { formatKm(it) }, r.cost?.let { money(it) }, r.shop)
+                                listOfNotNull(formatDay(r.dateMs), r.odometerKm?.let { formatKm(it) })
                                     .joinToString(" · "),
                                 color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
                             )
@@ -137,15 +129,7 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
         OdometerDialog(odometer.km, onSave = viewModel::setOdometer, onDismiss = { editOdometer = false })
     }
     doneFor?.let { item ->
-        DoneDialog(item, odometer.km, onSave = { date, km, cost, shop -> viewModel.markDone(item, date, km, cost, shop) }, onDismiss = { doneFor = null })
-    }
-    intervalFor?.let { s ->
-        IntervalDialog(
-            s.item, s.interval,
-            onSave = { km, months -> viewModel.setInterval(s.item, km, months) },
-            onReset = { viewModel.resetInterval(s.item) },
-            onDismiss = { intervalFor = null },
-        )
+        DoneDialog(item, odometer.km, onSave = { date, km -> viewModel.markDone(item, date, km) }, onDismiss = { doneFor = null })
     }
     deleteRecord?.let { r ->
         AlertDialog(
@@ -160,7 +144,7 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
 }
 
 @Composable
-private fun ServiceRow(status: MaintenanceStatus, onDone: () -> Unit, onInterval: () -> Unit) {
+private fun ServiceRow(status: MaintenanceStatus, onDone: () -> Unit) {
     val colors = CivicTheme.colors
     val tint = levelColor(status.level)
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,8 +177,6 @@ private fun ServiceRow(status: MaintenanceStatus, onDone: () -> Unit, onInterval
             }
         }
         Spacer(Modifier.width(12.dp))
-        CivicButton("Intervalo", onClick = onInterval, icon = Icons.Outlined.Tune, outlined = true, color = colors.secondaryText)
-        Spacer(Modifier.width(8.dp))
         CivicButton("Hecho", onClick = onDone, icon = Icons.Outlined.CheckCircle, color = colors.success)
     }
 }
@@ -215,5 +197,3 @@ internal fun levelLabel(level: MaintenanceLevel) = when (level) {
     MaintenanceLevel.DUE -> "Toca ya"
     MaintenanceLevel.UNKNOWN -> "Sin registro"
 }
-
-internal fun money(v: Double): String = String.format(Locale.US, "$%,.0f", v)

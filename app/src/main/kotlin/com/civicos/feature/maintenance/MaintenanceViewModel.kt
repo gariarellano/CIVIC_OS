@@ -20,10 +20,7 @@ class MaintenanceViewModel @Inject constructor(
     val startupReminder: StateFlow<List<MaintenanceStatus>> = repository.startupReminder
 
     fun setOdometer(km: Double) = repository.setOdometer(km)
-    fun markDone(item: MaintenanceItem, dateMs: Long, km: Double?, cost: Double?, shop: String?) =
-        repository.markDone(item, dateMs, km, cost, shop)
+    fun markDone(item: MaintenanceItem, dateMs: Long, km: Double?) = repository.markDone(item, dateMs, km)
     fun deleteRecord(id: Long) = repository.deleteRecord(id)
-    fun setInterval(item: MaintenanceItem, km: Int?, months: Int?) = repository.setInterval(item, km, months)
-    fun resetInterval(item: MaintenanceItem) = repository.resetInterval(item)
     fun dismissReminder() = repository.dismissReminder()
 }
