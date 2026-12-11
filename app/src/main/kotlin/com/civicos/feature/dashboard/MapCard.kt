@@ -200,7 +200,8 @@ private fun OsmMap(
             if (fix != null) {
                 val target = MapFollow.zoomForSpeed(if (fix.hasSpeed()) fix.speed * 3.6 else null)
                 if (MapFollow.shouldChangeZoom(mapView.zoomLevelDouble, target)) {
-                    mapView.controller.zoomTo(target, ZOOM_ANIMATION_MS)
+                    // Sin animación: el seguimiento GPS anima el centro y cortaría la animación del zoom.
+                    mapView.controller.setZoom(target)
                 }
                 // Si el mapa se movió por algo, vuelve a seguirte.
                 if (overlay?.isFollowLocationEnabled == false) overlay?.enableFollowLocation()
@@ -341,7 +342,6 @@ private fun dotBitmap(density: Float): Bitmap {
 
 /** Zoom inicial sin GPS (vista del pueblo). */
 private const val START_ZOOM = 15.0
-private const val ZOOM_ANIMATION_MS = 800L
 private const val TILE_SCALE = 1.2f
 /** Centro inicial mientras no hay GPS: Huetamo, Michoacán (sin marcador de posición). */
 private val DEFAULT_CENTER = GeoPoint(18.6347, -100.8936)

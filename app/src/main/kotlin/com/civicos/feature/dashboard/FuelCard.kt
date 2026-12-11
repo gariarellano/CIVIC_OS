@@ -137,14 +137,20 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                 }
             }
             Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.LocalGasStation, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(40.dp))
-                Spacer(Modifier.width(14.dp))
+                Icon(Icons.Outlined.LocalGasStation, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(36.dp))
+                Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
+                    // Arriba lo que falta para llenar (el ícono ya dice que es la gasolina);
+                    // abajo el % y lo que hay. Dos renglones: caben en la altura fija de la tarjeta.
                     Text(
-                        if (low) "Gasolina · RESERVA" else "Gasolina",
+                        when {
+                            missing == null -> "Gasolina"
+                            low -> "RESERVA · faltan ≈ ${missing.roundToInt()} L"
+                            else -> "Faltan ≈ ${missing.roundToInt()} L"
+                        },
                         // Blanco suave: el gris se pierde sobre el líquido verde.
-                        color = if (low) colors.danger else colors.text.copy(alpha = 0.85f),
-                        fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
+                        color = if (low) colors.danger else colors.text.copy(alpha = 0.9f),
+                        fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
                         modifier = Modifier.graphicsLayer { alpha = pulse },
                     )
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -153,13 +159,9 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                             color = if (levelPercent == null) colors.secondaryText else colors.text,
                             fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         )
-                        if (liters != null && missing != null) {
+                        if (liters != null) {
                             Spacer(Modifier.width(10.dp))
-                            // Dos renglones chicos junto al %: caben en la altura fija de la tarjeta.
-                            Column(Modifier.padding(bottom = 2.dp)) {
-                                Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
-                                Text("faltan ≈ ${missing.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
+                            Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
                         }
                     }
                 }
