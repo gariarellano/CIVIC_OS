@@ -6,7 +6,7 @@ import kotlin.math.roundToLong
 
 /**
  * Servicios de mantenimiento del Civic LX 2013 (1.8 R18Z1, automático 5 vel.).
- * Lista corta a propósito: los tres servicios que más importan. Los intervalos
+ * Lista corta a propósito: los cuatro servicios que más importan. Los intervalos
  * son sugerencias generales; no vienen del auto.
  * Todas las distancias de mantenimiento se manejan en kilómetros.
  */
@@ -24,6 +24,7 @@ enum class MaintenanceItem(
     ),
     TUNE_UP("Afinación (filtros y bujías)", "Afinación", 20_000, null, "Filtro de aire, filtro de cabina y bujías."),
     BRAKES_TIRES("Frenos y llantas", "Revisión de frenos y llantas", 10_000, null, "Revisar balatas, rotar llantas y checar presión."),
+    COOLANT("Anticongelante", "Cambio de anticongelante", 40_000, 24, "Honda Type 2 (azul), sin mezclar con otros."),
     ;
 
     val defaultInterval: MaintenanceInterval get() = MaintenanceInterval(defaultKm, defaultMonths)

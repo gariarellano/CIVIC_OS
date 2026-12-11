@@ -3,7 +3,8 @@
 ## [0.6.0] — 2026-12-11
 ### Añadido
 - Mantenimiento sencillo (Vehículo > Mantenimiento): cambio de aceite (5,000 km o 6 meses), afinación con
-  filtros y bujías (20,000 km) y frenos y llantas (10,000 km), cada uno con barra de verde a rojo.
+  filtros y bujías (20,000 km), frenos y llantas (10,000 km) y anticongelante (40,000 km o 2 años),
+  cada uno con barra de verde a rojo.
 - Kilometraje: se captura el del tablero y se le suman los km de los viajes reales con el OBD2.
   Se corrige en Ajustes o en Mantenimiento. Los viajes del simulador no suman km.
 - Botón "Hecho" que guarda fecha y km; historial de servicios.
