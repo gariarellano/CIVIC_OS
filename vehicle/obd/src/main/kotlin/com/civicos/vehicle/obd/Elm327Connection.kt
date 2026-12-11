@@ -1,5 +1,6 @@
 package com.civicos.vehicle.obd
 
+import com.civicos.core.model.ClearCodesConfirmation
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,6 +56,17 @@ class Elm327Connection(
                 executeLocked("ATSH$FUNCTIONAL_HEADER", DEFAULT_TIMEOUT_MS)
             }
         }
+    }
+
+    /**
+     * Borra los códigos de falla y apaga la luz Check Engine (modo 04).
+     * Es el único comando que no es de lectura y sólo se envía con la
+     * confirmación explícita del usuario. También reinicia los monitores de
+     * emisiones (readiness).
+     */
+    suspend fun clearTroubleCodes(confirmation: ClearCodesConfirmation): Elm327Response {
+        log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.TX, "Borrado de códigos confirmado por el usuario (${confirmation.confirmedAtMs})"))
+        return queue.withLock { executeLocked(CLEAR_CODES_COMMAND, CLEAR_TIMEOUT_MS) }
     }
 
     private suspend fun executeLocked(normalized: String, timeoutMs: Long): Elm327Response {
@@ -145,5 +157,7 @@ class Elm327Connection(
         const val RESET_TIMEOUT_MS = 4_000L
         const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
         const val FUNCTIONAL_HEADER = "7DF"
+        private const val CLEAR_CODES_COMMAND = "04"
+        private const val CLEAR_TIMEOUT_MS = 5_000L
     }
 }

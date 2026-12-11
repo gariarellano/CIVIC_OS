@@ -2,7 +2,10 @@
 
 ## Seguridad (no negociable)
 - OBD2 es **sólo lectura**. Todo comando pasa por `ReadOnlyCommandPolicy`. Nunca enviar
-  modo 04 (borrar DTC), 08, ni servicios UDS de escritura/rutinas (2E, 2F, 31, 3B, 27, 10...).
+  modo 08 ni servicios UDS de escritura/rutinas (2E, 2F, 31, 3B, 27, 10...).
+- Única excepción (pedida por el usuario en v0.5): el modo 04 (borrar DTC) sólo por
+  `Elm327Connection.clearTroubleCodes`, nunca automático, con diálogo de confirmación, auto
+  detenido y motor apagado. La política sigue bloqueando `04` para cualquier otro camino.
 - CAN Bus sólo en modo escucha durante la investigación. No controlar dirección, frenos,
   aceleración ni transmisión. No desactivar sistemas de seguridad.
 - No interferir con la cámara de reversa original ni reemplazar los testigos del tablero.

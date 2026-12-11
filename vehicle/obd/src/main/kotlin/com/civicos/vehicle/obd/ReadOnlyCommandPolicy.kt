@@ -2,6 +2,10 @@ package com.civicos.vehicle.obd
 
 /**
  * Política de seguridad: Civic OS sólo envía comandos de lectura.
+ *
+ * Única excepción: el borrado de códigos (modo 04) cuando el usuario lo pide
+ * y lo confirma. No pasa por [isAllowed]; sólo se envía desde
+ * [Elm327Connection.clearTroubleCodes], que exige una confirmación explícita.
  * Se bloquean el borrado de códigos (modo 04), pruebas de control (modo 08)
  * y cualquier servicio UDS de escritura, rutina o control de sesión. Del
  * protocolo UDS sólo se permite la lectura por identificador (0x22).

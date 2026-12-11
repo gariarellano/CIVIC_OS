@@ -1,6 +1,11 @@
 package com.civicos.vehicle.obd
 
+import com.civicos.core.model.ClearCodesConfirmation
+import com.civicos.core.model.ClearCodesResult
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.FreezeFrame
+import com.civicos.core.model.FreezeFrameField
+import com.civicos.core.model.FreezeFrameResult
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DiagnosticTroubleCode
 import com.civicos.core.model.DtcKind
@@ -209,6 +214,57 @@ class ObdVehicleDataSource(
             conn.executeWithHeader(header, command, ENHANCED_TIMEOUT_MS)
         }
         return EnhancedResponseParser.parse(response, did)
+    }
+
+    override suspend fun readFreezeFrame(): FreezeFrameResult {
+        val conn = connection
+        if (conn == null || !_connectionState.value.isConnected) {
+            return FreezeFrameResult(null, "Sin conexión con el adaptador OBD2")
+        }
+        val trigger = conn.execute("020200")
+        if (trigger is Elm327Response.NoData) return FreezeFrameResult(null, "La computadora no tiene foto de falla guardada")
+        if (trigger is Elm327Response.Error || trigger is Elm327Response.Timeout) {
+            return FreezeFrameResult(null, "La computadora no respondió al modo 02")
+        }
+        val code = Elm327ResponseParser.parseFreezeFrameDtc(trigger)
+        val fields = listOf(
+            FreezeFrameField.COOLANT_TEMP to StandardPid.COOLANT_TEMP,
+            FreezeFrameField.RPM to StandardPid.ENGINE_RPM,
+            FreezeFrameField.SPEED to StandardPid.VEHICLE_SPEED,
+            FreezeFrameField.ENGINE_LOAD to StandardPid.ENGINE_LOAD,
+            FreezeFrameField.SHORT_TERM_FUEL_TRIM to StandardPid.SHORT_TERM_FUEL_TRIM_B1,
+            FreezeFrameField.LONG_TERM_FUEL_TRIM to StandardPid.LONG_TERM_FUEL_TRIM_B1,
+            FreezeFrameField.MAP to StandardPid.INTAKE_MANIFOLD_PRESSURE,
+            FreezeFrameField.INTAKE_AIR_TEMP to StandardPid.INTAKE_AIR_TEMP,
+            FreezeFrameField.THROTTLE to StandardPid.THROTTLE_POSITION,
+        )
+        val values = buildMap {
+            for ((field, pid) in fields) {
+                val response = conn.execute("02" + pid.pid + "00")
+                Elm327ResponseParser.decodeFreezeFramePid(response, pid)?.let { put(field, it) }
+            }
+        }
+        if (code == null && values.isEmpty()) return FreezeFrameResult(null, "La computadora no tiene foto de falla guardada")
+        return FreezeFrameResult(FreezeFrame(code, values, type, clock()))
+    }
+
+    override suspend fun clearTroubleCodes(confirmation: ClearCodesConfirmation): ClearCodesResult {
+        val conn = connection
+        if (conn == null || !_connectionState.value.isConnected) {
+            return ClearCodesResult(false, "Sin conexión con el adaptador OBD2", type, clock())
+        }
+        val response = conn.clearTroubleCodes(confirmation)
+        val ok = Elm327ResponseParser.isClearCodesAccepted(response)
+        val message = when {
+            ok -> "Códigos borrados. Si la falla sigue presente, la luz volverá a encender."
+            response is Elm327Response.Data && response.lines.any { it.replace(" ", "").startsWith("7F04") } ->
+                "La computadora rechazó el borrado (apaga el motor y deja la llave en ON)."
+            response is Elm327Response.Timeout -> "La computadora no respondió al borrado"
+            response is Elm327Response.NoData -> "La computadora no respondió al borrado"
+            response is Elm327Response.Error -> response.type.description
+            else -> "Respuesta no reconocida al borrado"
+        }
+        return ClearCodesResult(ok, message, type, clock())
     }
 
     override suspend fun readTroubleCodes(): DtcReadResult {

@@ -13,6 +13,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.civicos.core.model.FreezeFrameField
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,8 +59,31 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
     val anomalies by viewModel.anomalies.collectAsStateWithLifecycle()
     val reading by viewModel.reading.collectAsStateWithLifecycle()
     val coolantHistory by viewModel.coolantHistory.collectAsStateWithLifecycle()
+    val freezeFrame by viewModel.freezeFrame.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val clearResult by viewModel.clearResult.collectAsStateWithLifecycle()
+    var showClearDialog by remember { mutableStateOf(false) }
     val s = state.snapshot
     val units = state.preferences.units
+    // Borrar sólo con el auto detenido y el motor apagado (llave en ON).
+    val clearBlockReason = when {
+        !state.connection.isConnected -> "Conecta el adaptador OBD2 para borrar códigos."
+        state.isStale -> "Los datos están obsoletos; espera a que el adaptador responda."
+        (s.speedKmh ?: 0.0) > 0.5 -> "Detén el auto para borrar códigos."
+        s.engineRunning != false -> "Apaga el motor y deja la llave en ON (marcha) para borrar códigos."
+        else -> null
+    }
+
+    if (showClearDialog) {
+        ClearCodesDialog(
+            simulated = s.source.isSimulated,
+            onConfirm = {
+                showClearDialog = false
+                viewModel.clearCodesConfirmed()
+            },
+            onDismiss = { showClearDialog = false },
+        )
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Estado general y lectura de códigos
@@ -98,10 +130,73 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
             }
             Spacer(Modifier.height(8.dp))
             Text(DtcCatalog.DISCLAIMER, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
-            Text(
-                "Civic OS nunca borra códigos ni envía comandos de escritura a las ECU.",
-                style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
-            )
+        }
+
+        // Foto de la falla y borrado de códigos
+        CivicCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionTitle("Foto del momento de la falla")
+                    Text(
+                        "Valores que guardó la computadora cuando registró el código (modo 02).",
+                        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+                    )
+                }
+                if (busy) CircularProgressIndicator(Modifier.padding(end = 12.dp), color = colors.primary)
+                CivicButton("Ver foto", onClick = viewModel::readFreezeFrame, icon = Icons.Outlined.PhotoCamera, enabled = !busy, outlined = true)
+            }
+            freezeFrame?.let { ff ->
+                Spacer(Modifier.height(8.dp))
+                val frame = ff.frame
+                if (frame == null) {
+                    Text(ff.errorMessage ?: "Sin datos", style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText)
+                } else {
+                    Text(
+                        "Código que la provocó: ${frame.triggerCode ?: "N/D"}" + if (frame.source.isSimulated) " · SIMULADO" else "",
+                        style = MaterialTheme.typography.titleMedium, color = colors.text,
+                    )
+                    FreezeFrameField.entries.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            row.forEach { field ->
+                                val v = frame.values[field]
+                                val text = when {
+                                    v == null -> UnitFormatter.NOT_AVAILABLE
+                                    field.unit == "°C" -> UnitFormatter.temperature(v, units.temperature)
+                                    field == FreezeFrameField.SPEED -> "${UnitFormatter.speed(v, units.speed)} ${units.speed.symbol}"
+                                    else -> UnitFormatter.decimal(v, if (field == FreezeFrameField.RPM || field == FreezeFrameField.MAP) 0 else 1, " ${field.unit}")
+                                }
+                                Row(Modifier.weight(1f).padding(end = 12.dp)) {
+                                    Text(field.label, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.weight(1f))
+                                    Text(text, style = MaterialTheme.typography.bodyMedium, color = if (v == null) colors.secondaryText else colors.text, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 10.dp), color = colors.outline.copy(alpha = 0.4f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionTitle("Borrar códigos y apagar Check Engine")
+                    Text(
+                        clearBlockReason ?: "Listo para borrar. Te pediremos confirmación.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (clearBlockReason == null) colors.success else colors.secondaryText,
+                    )
+                }
+                CivicButton(
+                    "Borrar códigos", onClick = { showClearDialog = true }, icon = Icons.Outlined.DeleteForever,
+                    enabled = clearBlockReason == null && !busy, color = colors.danger,
+                )
+            }
+            clearResult?.let {
+                Spacer(Modifier.height(6.dp))
+                InfoBanner(
+                    it.message + if (it.source.isSimulated) " (simulado)" else "",
+                    if (it.success) colors.success else colors.danger, Icons.Outlined.Info,
+                )
+            }
         }
 
         // Datos en vivo
@@ -209,11 +304,41 @@ private fun DtcItem(dtc: DiagnosticTroubleCode) {
             StatusPill("PRIORIDAD ${info.priority.label.uppercase()}", priorityColor)
             Text(dtc.system.label, style = MaterialTheme.typography.labelMedium, color = colors.secondaryText)
         }
+        if (info.hondaSpecific) {
+            StatusPill("CÓDIGO PROPIO DE HONDA", colors.accent, Modifier.padding(vertical = 4.dp))
+        }
         Text(info.description, style = MaterialTheme.typography.bodyLarge, color = colors.text)
+        if (info.explanation.isNotBlank()) {
+            Text("Qué significa: ${info.explanation}", style = MaterialTheme.typography.bodyLarge, color = colors.text)
+        }
         if (info.possibleCauses.isNotEmpty()) {
             Text("Posibles causas: " + info.possibleCauses.joinToString(", "), style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
         }
         Text("Recomendación: ${info.recommendation}", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
         HorizontalDivider(Modifier.padding(top = 6.dp), color = colors.outline.copy(alpha = 0.4f))
     }
+}
+
+@Composable
+private fun ClearCodesDialog(simulated: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val colors = CivicTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.cardElevated,
+        icon = { Icon(Icons.Outlined.WarningAmber, null, tint = colors.warning) },
+        title = { Text("¿Borrar los códigos de falla?" + if (simulated) " (simulador)" else "", color = colors.text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    "Borrar sólo apaga la luz: no repara nada. Si la falla sigue, el código y la luz regresan.",
+                    "También se borra la foto de la falla, así que un mecánico ya no podrá verla.",
+                    "Se reinician los monitores de emisiones: el auto no pasará la verificación hasta manejar varios días.",
+                    "Hazlo con el auto estacionado, el motor apagado y la llave en ON.",
+                    "Los códigos permanentes no se borran con esto: se quitan solos cuando el auto confirma la reparación.",
+                ).forEach { Text("• $it", color = colors.text, style = MaterialTheme.typography.bodyLarge) }
+            }
+        },
+        confirmButton = { CivicButton("Sí, borrar", onClick = onConfirm, color = colors.danger) },
+        dismissButton = { CivicButton("Cancelar", onClick = onDismiss, outlined = true, color = colors.secondaryText) },
+    )
 }

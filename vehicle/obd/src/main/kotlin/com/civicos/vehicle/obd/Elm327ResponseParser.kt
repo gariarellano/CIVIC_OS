@@ -83,6 +83,42 @@ object Elm327ResponseParser {
         return null
     }
 
+    /**
+     * Extrae los datos de una respuesta del modo 02 (0x42 PID FRAME datos).
+     */
+    fun extractMode02Data(lines: List<String>, pid: Int, frame: Int, expectedBytes: Int): IntArray? {
+        for (line in lines) {
+            val bytes = hexToBytes(line) ?: continue
+            for (i in 0 until bytes.size - 2) {
+                if (bytes[i] == 0x42 && bytes[i + 1] == pid && bytes[i + 2] == frame) {
+                    val start = i + 3
+                    if (bytes.size - start >= expectedBytes) return bytes.copyOfRange(start, start + expectedBytes)
+                }
+            }
+        }
+        return null
+    }
+
+    /** Valor de un PID estándar dentro de la foto de la falla (freeze frame). */
+    fun decodeFreezeFramePid(response: Elm327Response, definition: StandardPid, frame: Int = 0): Double? {
+        val lines = (response as? Elm327Response.Data)?.lines ?: return null
+        val data = extractMode02Data(lines, definition.pidNumber, frame, definition.dataBytes) ?: return null
+        return definition.decode(data)
+    }
+
+    /** Código que provocó la foto de la falla (PID 02 del modo 02). Null si es 00 00. */
+    fun parseFreezeFrameDtc(response: Elm327Response, frame: Int = 0): String? {
+        val lines = (response as? Elm327Response.Data)?.lines ?: return null
+        val data = extractMode02Data(lines, 0x02, frame, 2) ?: return null
+        return decodeDtc(data[0], data[1])
+    }
+
+    /** Respuesta positiva al borrado de códigos (0x44). */
+    fun isClearCodesAccepted(response: Elm327Response): Boolean {
+        val lines = (response as? Elm327Response.Data)?.lines ?: return false
+        return lines.any { line -> hexToBytes(line)?.firstOrNull() == 0x44 }
+    }
+
     fun decodePid(response: Elm327Response, definition: StandardPid): Double? {
         val lines = (response as? Elm327Response.Data)?.lines ?: return null
         val data = extractMode01Data(lines, definition.pidNumber, definition.dataBytes) ?: return null

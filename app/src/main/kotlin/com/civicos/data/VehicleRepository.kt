@@ -10,7 +10,10 @@ import com.civicos.core.database.VoltageSampleEntity
 import com.civicos.core.datastore.DataSourceMode
 import com.civicos.core.datastore.UserPreferences
 import com.civicos.core.datastore.UserPreferencesRepository
+import com.civicos.core.model.ClearCodesConfirmation
+import com.civicos.core.model.ClearCodesResult
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.FreezeFrameResult
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DtcReadResult
 import com.civicos.core.model.VehicleDataSource
@@ -175,6 +178,29 @@ class VehicleRepository @Inject constructor(
         result.codes.forEach {
             dtcHistoryDao.recordSeen(it.code, it.kind.name, simulated = result.source.isSimulated, nowMs = result.timestampMs)
         }
+        return result
+    }
+
+    suspend fun readFreezeFrame(): FreezeFrameResult =
+        _activeSource.value?.readFreezeFrame() ?: FreezeFrameResult(null, "No hay fuente de datos activa")
+
+    /**
+     * Borra los códigos con la confirmación del usuario, deja constancia en el
+     * registro de anomalías y vuelve a leer los códigos para mostrar el resultado.
+     */
+    suspend fun clearTroubleCodes(confirmation: ClearCodesConfirmation): ClearCodesResult {
+        val source = _activeSource.value
+            ?: return ClearCodesResult(false, "No hay fuente de datos activa", DataSourceType.NONE, System.currentTimeMillis())
+        val result = source.clearTroubleCodes(confirmation)
+        anomalyEventDao.insert(
+            AnomalyEventEntity(
+                timestampMs = result.timestampMs,
+                type = if (result.success) "DTC_CLEARED" else "DTC_CLEAR_FAILED",
+                message = if (result.success) "Códigos borrados por el usuario" else "Intento de borrar códigos: ${result.message}",
+                simulated = result.source.isSimulated,
+            ),
+        )
+        if (result.success) readTroubleCodes()
         return result
     }
 

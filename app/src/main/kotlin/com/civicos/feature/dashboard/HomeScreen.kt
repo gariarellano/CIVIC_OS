@@ -445,40 +445,6 @@ private fun ConsumptionCard(state: VehicleUiState, onClick: () -> Unit, modifier
     }
 }
 
-@Composable
-private fun MapCard(onClick: () -> Unit, modifier: Modifier) {
-    val colors = CivicTheme.colors
-    CivicCard(modifier, onClick = onClick, padding = 0.dp) {
-        Box(Modifier.fillMaxSize()) {
-            // Fondo decorativo tipo mapa (no representa una ubicación real).
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(Color(0xFF0E1A22))
-                val road = Color(0xFF1F3440)
-                for (i in 1..6) {
-                    val x = size.width * i / 7f
-                    drawLine(road, Offset(x, 0f), Offset(x - 60f, size.height), strokeWidth = 3f)
-                }
-                for (i in 1..3) {
-                    val y = size.height * i / 4f
-                    drawLine(road, Offset(0f, y), Offset(size.width, y + 30f), strokeWidth = 3f)
-                }
-                drawLine(colors.accent.copy(alpha = 0.8f), Offset(size.width * 0.3f, size.height), Offset(size.width * 0.85f, size.height * 0.1f), strokeWidth = 6f)
-            }
-            Row(
-                Modifier.align(Alignment.TopStart).padding(14.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xCC0B0C0F)).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Navigation, null, tint = colors.accent, modifier = Modifier.size(32.dp))
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text("Navegación", color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Toca para abrir", color = colors.secondaryText, fontSize = 15.sp)
-                }
-            }
-        }
-    }
-}
-
 fun connectionLabel(state: ConnectionState): String = when (state) {
     is ConnectionState.Connected -> "Conectado · ${state.description}" + (state.protocol?.let { " · $it" } ?: "")
     is ConnectionState.Connecting -> "Conectando a ${state.target} (intento ${state.attempt})"

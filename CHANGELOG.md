@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.0] — 2026-12-11
+### Añadido
+- Lector de fallas en español: 95 códigos con "qué significa", causas, prioridad y recomendación,
+  incluidos códigos propios de Honda (VTEC, VTC, ELD, EVAP). Los códigos sin descripción exacta muestran
+  su grupo según SAE J2012.
+- Foto del momento de la falla (freeze frame, modo 02).
+- Borrado de códigos (modo 04) a petición del usuario: diálogo con advertencias (monitores de emisiones,
+  foto de la falla, permanentes), sólo con el auto detenido y el motor apagado; queda en el registro.
+- Mapa de OpenStreetMap (osmdroid) en la tarjeta de navegación con posición GPS. Guarda los mosaicos que
+  ves para usarlos sin internet y acepta archivos `.mbtiles` en `Android/data/com.civicos.app/files/maps`.
+### Cambiado
+- Los faros se encienden al detectar el arranque (también al reconectar el OBD2) y la presentación se
+  repite cuando el estéreo despierta de la pantalla apagada.
+
 ## [0.4.0] — 2026-12-11
 ### Añadido
 - Animaciones ligeras (se apagan en Ajustes > Apariencia > Animaciones):

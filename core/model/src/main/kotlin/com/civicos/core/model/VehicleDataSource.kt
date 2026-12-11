@@ -14,8 +14,17 @@ interface VehicleDataSource {
     suspend fun start()
     suspend fun stop()
 
-    /** Lee códigos de falla (sólo lectura). Nunca borra códigos. */
+    /** Lee códigos de falla (sólo lectura). */
     suspend fun readTroubleCodes(): DtcReadResult
+
+    /** Lee la foto del momento de la falla (modo 02, sólo lectura). */
+    suspend fun readFreezeFrame(): FreezeFrameResult = FreezeFrameResult(null, "No disponible con esta fuente de datos")
+
+    /**
+     * Borra los códigos (modo 04). Nunca se llama de forma automática: requiere
+     * la confirmación del usuario en la pantalla de diagnóstico.
+     */
+    suspend fun clearTroubleCodes(confirmation: ClearCodesConfirmation): ClearCodesResult
 }
 
 data class DtcReadResult(
