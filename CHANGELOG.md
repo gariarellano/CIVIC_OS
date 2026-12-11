@@ -11,8 +11,9 @@
 - El aviso del aceite se adelanta (75 % del intervalo) con muchos viajes cortos o minutos con el motor
   arriba de 105 °C, medidos sólo con datos reales.
 ### Cambiado
-- Tarjeta de gasolina tipo tanque: la tarjeta se llena de líquido hasta el nivel real, con borde que se
-  mece, brillo, burbujas, color según el nivel y marco que late en reserva. Respeta el interruptor de animaciones.
+- Tarjeta de gasolina tipo tanque: la tarjeta se llena de líquido de abajo hacia arriba hasta el nivel real,
+  al instante, con olas en la superficie, burbujas, color según el nivel y marco que late en reserva.
+  Respeta el interruptor de animaciones.
 - Legibilidad en 1280×720: gráfica de voltaje promediada y en azul, textos pequeños más grandes, textos
   que se partían en Consumo y viajes, aviso de seguridad del OBD2 actualizado, "atrás" en Conexión OBD2 y
   Simulador regresa a Ajustes, y el diálogo "Hecho" se desplaza con el teclado abierto.

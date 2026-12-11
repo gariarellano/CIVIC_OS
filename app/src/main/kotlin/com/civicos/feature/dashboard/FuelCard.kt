@@ -1,8 +1,5 @@
 package com.civicos.feature.dashboard
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,10 +46,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Indicador de gasolina tipo tanque: la tarjeta entera se llena de líquido
- * hasta el nivel real, el borde se mece, un brillo y burbujas lo recorren y
- * cambia de verde a ámbar y rojo según el nivel. En reserva el marco late en
- * rojo. Todo se dibuja en un solo Canvas a ~30 fps (sólo con animaciones).
+ * Indicador de gasolina tipo tanque: la tarjeta se llena de abajo hacia arriba
+ * hasta el nivel real (al instante, sin animación de llenado) y la superficie
+ * se mueve con dos olas suaves y burbujas. Verde, ámbar o rojo según el nivel;
+ * en reserva el marco late en rojo. Se dibuja en un solo Canvas a ~30 fps y
+ * queda quieto si las animaciones están apagadas.
  * Los litros son una estimación con el tanque de 50 L del Civic 2013.
  */
 @Composable
@@ -62,18 +60,8 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
     val low = levelPercent != null && levelPercent <= WarningEvaluator.LOW_FUEL_PERCENT
     val warn = levelPercent != null && levelPercent <= WarningEvaluator.LOW_FUEL_PERCENT * 2
 
-    // Nivel animado: se llena desde 0 la primera vez que aparece en la sesión y luego sigue al valor real.
-    // El objetivo se redondea a 1 % para que las lecturas del sensor no reinicien la animación.
-    val target = (((levelPercent ?: 0.0)).roundToInt() / 100f).coerceIn(0f, 1f)
-    val level = remember { Animatable(if (animate && !FuelIntro.played) 0f else target) }
-    LaunchedEffect(target, animate) {
-        if (!animate) {
-            level.snapTo(target)
-        } else {
-            level.animateTo(target, tween(if (FuelIntro.played) 600 else 1_200, easing = FastOutSlowInEasing))
-        }
-        if (levelPercent != null) FuelIntro.played = true
-    }
+    // El nivel aparece al instante en su valor real; sólo la superficie del líquido se mueve.
+    val level = ((levelPercent ?: 0.0) / 100.0).toFloat().coerceIn(0f, 1f)
 
     var phase by remember { mutableFloatStateOf(0f) }
     if (animate && levelPercent != null) {
@@ -103,55 +91,44 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val fill = level.value
+                val fill = level
                 if (levelPercent != null && fill > 0f) {
-                    val edge = w * fill
-                    val amp = if (animate) w * 0.012f else 0f
-                    val surface = Path().apply {
-                        moveTo(0f, 0f)
-                        val steps = 10
+                    // Líquido que llena la tarjeta de abajo hacia arriba, con dos olas que se desplazan.
+                    val surfaceY = h * (1f - fill)
+                    val amp = if (animate) h * 0.045f else 0f
+                    fun wave(speed: Float, length: Float, shift: Float, ampScale: Float): Path = Path().apply {
+                        moveTo(0f, h)
+                        val steps = 24
                         for (i in 0..steps) {
-                            val y = h * i / steps
-                            val x = edge + amp * sin((y / h * 2f * PI + phase * 5.0).toFloat())
-                            lineTo(x, y)
+                            val x = w * i / steps
+                            val y = surfaceY + amp * ampScale *
+                                sin((x / (w * length) * 2f * PI + phase * speed * 2f * PI + shift).toFloat())
+                            lineTo(x, y.coerceIn(0f, h))
                         }
-                        lineTo(0f, h)
+                        lineTo(w, h)
                         close()
                     }
+                    // Ola de atrás, más tenue y en sentido contrario.
+                    drawPath(wave(-0.35f, 0.9f, 1.3f, 0.8f), liquidColor.copy(alpha = 0.18f))
+                    // Ola de enfrente con degradado vertical.
                     drawPath(
-                        surface,
-                        Brush.horizontalGradient(
-                            listOf(liquidColor.copy(alpha = 0.10f), liquidColor.copy(alpha = 0.32f), liquidColor.copy(alpha = 0.55f)),
-                            startX = 0f, endX = edge.coerceAtLeast(1f),
+                        wave(0.5f, 0.7f, 0f, 1f),
+                        Brush.verticalGradient(
+                            listOf(liquidColor.copy(alpha = 0.55f), liquidColor.copy(alpha = 0.22f)),
+                            startY = surfaceY - amp, endY = h,
                         ),
                     )
-                    // Borde brillante del nivel
-                    drawLine(liquidColor, Offset(edge, 0f), Offset(edge, h), strokeWidth = 3.dp.toPx())
                     if (animate) {
-                        // Destello que recorre el líquido cada ~3 s.
-                        val t = (phase / 3f) % 1f
-                        val x = -w * 0.3f + (edge + w * 0.3f) * t
-                        clipRect(right = edge) {
-                            drawRect(
-                                Brush.horizontalGradient(
-                                    listOf(Color.Transparent, Color.White.copy(alpha = 0.12f), Color.Transparent),
-                                    startX = x, endX = x + w * 0.25f,
-                                ),
-                                Offset(x, 0f), Size(w * 0.25f, h),
-                            )
-                            // Burbujas que suben.
-                            for (b in 0 until 4) {
-                                val bp = ((phase * 0.5f + b * 0.27f) % 1f)
-                                val bx = edge * (0.12f + 0.22f * b)
-                                drawCircle(Color.White.copy(alpha = 0.22f * (1f - bp)), radius = 3.dp.toPx(), center = Offset(bx, h * (1f - bp)))
+                        // Burbujas que suben dentro del líquido.
+                        clipRect(top = surfaceY) {
+                            for (b in 0 until 5) {
+                                val bp = ((phase * 0.35f + b * 0.21f) % 1f)
+                                val bx = w * (0.1f + 0.19f * b)
+                                val by = h - (h - surfaceY) * bp
+                                drawCircle(Color.White.copy(alpha = 0.25f * (1f - bp)), radius = 2.5.dp.toPx(), center = Offset(bx, by))
                             }
                         }
                     }
-                }
-                // Marcas de ¼, ½ y ¾ en la parte de abajo.
-                for (q in 1..3) {
-                    val x = w * q / 4f
-                    drawLine(Color.White.copy(alpha = 0.3f), Offset(x, h * 0.78f), Offset(x, h), strokeWidth = 2f)
                 }
                 if (low) {
                     drawRect(colors.danger.copy(alpha = 0.6f * pulse), Offset.Zero, Size(w, h), style = Stroke(width = 3.dp.toPx()))
@@ -182,9 +159,4 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
             }
         }
     }
-}
-
-/** La animación de llenado se hace una vez por sesión, no cada vez que se vuelve a Inicio. */
-private object FuelIntro {
-    var played = false
 }
