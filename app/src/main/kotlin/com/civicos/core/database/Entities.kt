@@ -52,3 +52,22 @@ data class TripEntity(
     val source: String,
     val simulated: Boolean,
 )
+
+/** Servicio de mantenimiento realizado (v0.6). [item] es el nombre de MaintenanceItem. */
+@Entity(tableName = "maintenance_records", indices = [Index("item"), Index("dateMs")])
+data class MaintenanceRecordEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val item: String,
+    val dateMs: Long,
+    val odometerKm: Double?,
+    val cost: Double?,
+    val shop: String?,
+)
+
+/** Intervalo editado por el usuario. Si no hay fila se usa el intervalo sugerido. */
+@Entity(tableName = "maintenance_intervals")
+data class MaintenanceIntervalEntity(
+    @PrimaryKey val item: String,
+    val km: Int?,
+    val months: Int?,
+)

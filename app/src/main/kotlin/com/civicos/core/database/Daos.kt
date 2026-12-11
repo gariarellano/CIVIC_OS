@@ -2,6 +2,7 @@ package com.civicos.core.database
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
@@ -77,4 +78,33 @@ interface TripDao {
 
     @Query("DELETE FROM trips WHERE simulated = 1")
     suspend fun deleteSimulated()
+
+    /** Km de los viajes reales (no simulados) terminados después de [sinceMs]. */
+    @Query("SELECT COALESCE(SUM(distanceKm), 0) FROM trips WHERE simulated = 0 AND endMs > :sinceMs")
+    fun observeRealKmSince(sinceMs: Long): Flow<Double>
+
+    /** Distancias de los viajes reales que empezaron después de [sinceMs] (para detectar viajes cortos). */
+    @Query("SELECT distanceKm FROM trips WHERE simulated = 0 AND startMs >= :sinceMs ORDER BY startMs DESC LIMIT 200")
+    fun observeRealDistancesSince(sinceMs: Long): Flow<List<Double>>
+}
+
+@Dao
+interface MaintenanceDao {
+    @Insert
+    suspend fun insertRecord(record: MaintenanceRecordEntity): Long
+
+    @Query("SELECT * FROM maintenance_records ORDER BY dateMs DESC, id DESC")
+    fun observeRecords(): Flow<List<MaintenanceRecordEntity>>
+
+    @Query("DELETE FROM maintenance_records WHERE id = :id")
+    suspend fun deleteRecord(id: Long)
+
+    @Query("SELECT * FROM maintenance_intervals")
+    fun observeIntervals(): Flow<List<MaintenanceIntervalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInterval(interval: MaintenanceIntervalEntity)
+
+    @Query("DELETE FROM maintenance_intervals WHERE item = :item")
+    suspend fun deleteInterval(item: String)
 }

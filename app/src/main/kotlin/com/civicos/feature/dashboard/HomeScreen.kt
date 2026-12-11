@@ -24,11 +24,15 @@ import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.rememberBlink
 import com.civicos.core.designsystem.rememberCountUp
 import com.civicos.core.model.VehicleWarning
+import com.civicos.core.model.MaintenanceLevel
+import com.civicos.core.model.MaintenanceStatus
 import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,6 +51,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.DeviceThermostat
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.Navigation
@@ -100,7 +105,9 @@ fun HomeScreen(
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Se reconstruye al despertar el estéreo para repetir la presentación.
-            key(IntroState.wakeEpoch) { HeroCluster(state, Modifier.weight(1f).fillMaxHeight()) }
+            key(IntroState.wakeEpoch) {
+                HeroCluster(state, { onOpenVehicleTab(VehicleTab.MAINTENANCE) }, Modifier.weight(1f).fillMaxHeight())
+            }
             StatColumn(state, onOpenVehicleTab, Modifier.width(300.dp).fillMaxHeight())
         }
         Row(Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -121,7 +128,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
+private fun HeroCluster(state: VehicleUiState, onOpenMaintenance: () -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
     val s = state.snapshot
     val units = state.preferences.units
@@ -190,6 +197,9 @@ private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
                 startupSweep = firstShow,
                 modifier = Modifier.size(230.dp),
             )
+        }
+        state.nextService?.let { next ->
+            ServicePill(next, onClick = onOpenMaintenance, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
         }
         val warning = state.warnings.firstOrNull()
         if (warning != null) {
@@ -309,6 +319,28 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
     }
 }
 
+/** Tarjeta pequeña con el próximo servicio: verde, ámbar o roja según lo que falta. */
+@Composable
+private fun ServicePill(status: MaintenanceStatus, onClick: () -> Unit, modifier: Modifier) {
+    val colors = CivicTheme.colors
+    val tint = when (status.level) {
+        MaintenanceLevel.DUE -> colors.danger
+        MaintenanceLevel.SOON -> colors.warning
+        else -> colors.success
+    }
+    val blink = rememberBlink(status.level == MaintenanceLevel.DUE, periodMs = 1_000)
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(colors.card.copy(alpha = 0.92f))
+            .border(1.dp, tint.copy(alpha = 0.6f), RoundedCornerShape(50))
+            .clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Build, null, tint = tint, modifier = Modifier.size(20.dp).graphicsLayer { alpha = blink })
+        Spacer(Modifier.width(8.dp))
+        Text(status.reminderText(), color = colors.text, fontSize = 17.sp, maxLines = 1)
+    }
+}
+
 @Composable
 private fun GaugeBubble(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
     Box(
@@ -350,12 +382,7 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
             Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
             UnitFormatter.distance(rememberCountUp(range), units.distance), Modifier.weight(1f),
         ) { onOpenVehicleTab(VehicleTab.TRIPS) }
-        val fuel = s.fuelLevelPercent
-        StatCard(
-            Icons.Outlined.LocalGasStation, "Nivel de combustible", UnitFormatter.percent(rememberCountUp(fuel)), Modifier.weight(1f),
-            meter = fuel?.let { (it / 100).toFloat() },
-            meterColor = if ((fuel ?: 100.0) <= WarningEvaluator.LOW_FUEL_PERCENT) colors.danger else colors.success,
-        ) { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) }
+        FuelCard(s.fuelLevelPercent, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1.5f))
         val coolant = s.coolantTempC
         StatCard(
             Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(rememberCountUp(coolant), units.temperature), Modifier.weight(1f),

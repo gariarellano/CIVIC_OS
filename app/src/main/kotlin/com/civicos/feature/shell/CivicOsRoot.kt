@@ -5,6 +5,18 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material3.Icon
+import androidx.compose.ui.text.font.FontWeight
+import com.civicos.core.designsystem.CivicButton
+import com.civicos.core.model.MaintenanceLevel
+import com.civicos.core.model.MaintenanceStatus
+import com.civicos.feature.maintenance.MaintenanceViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -79,8 +91,10 @@ fun CivicOsRoot() {
 fun MainShell(
     viewModel: VehicleViewModel = hiltViewModel(),
     launcher: LauncherViewModel = hiltViewModel(),
+    maintenance: MaintenanceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val serviceReminder by maintenance.startupReminder.collectAsStateWithLifecycle()
     val apps by launcher.apps.collectAsStateWithLifecycle()
     val choices by launcher.dockChoices.collectAsStateWithLifecycle()
     val picker by launcher.picker.collectAsStateWithLifecycle()
@@ -127,6 +141,18 @@ fun MainShell(
             )
         }
 
+        if (serviceReminder.isNotEmpty()) {
+            ServiceReminderBanner(
+                reminders = serviceReminder,
+                onOpen = {
+                    maintenance.dismissReminder()
+                    nav.navigateSingle(Routes.vehicle(VehicleTab.MAINTENANCE))
+                },
+                onDismiss = maintenance::dismissReminder,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
+            )
+        }
+
         toast?.let { message ->
             LaunchedEffect(message) {
                 delay(2_500)
@@ -137,6 +163,40 @@ fun MainShell(
                     .background(CivicTheme.colors.cardElevated).padding(horizontal = 24.dp, vertical = 12.dp),
             ) { Text(message, color = CivicTheme.colors.text, fontSize = 20.sp) }
         }
+    }
+}
+
+/** Aviso al arrancar con los servicios por vencer. Se cierra solo a los 15 s. */
+@Composable
+private fun ServiceReminderBanner(
+    reminders: List<MaintenanceStatus>,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = CivicTheme.colors
+    LaunchedEffect(reminders) {
+        delay(15_000)
+        onDismiss()
+    }
+    val urgent = reminders.any { it.level == MaintenanceLevel.DUE }
+    val tint = if (urgent) colors.danger else colors.warning
+    Row(
+        modifier.width(720.dp).clip(RoundedCornerShape(18.dp)).background(colors.cardElevated)
+            .border(2.dp, tint.copy(alpha = 0.8f), RoundedCornerShape(18.dp)).padding(18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Build, null, tint = tint, modifier = Modifier.size(40.dp))
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(if (urgent) "Mantenimiento pendiente" else "Mantenimiento por vencer", color = tint, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            reminders.take(3).forEach { Text(it.reminderText(), color = colors.text, fontSize = 22.sp) }
+            if (reminders.size > 3) Text("y ${reminders.size - 3} más", color = colors.secondaryText, fontSize = 18.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        CivicButton("Ver", onClick = onOpen)
+        Spacer(Modifier.width(8.dp))
+        CivicButton("Cerrar", onClick = onDismiss, outlined = true, color = colors.secondaryText)
     }
 }
 

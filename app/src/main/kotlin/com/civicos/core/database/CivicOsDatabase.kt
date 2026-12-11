@@ -6,8 +6,9 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DtcHistoryEntity::class, VoltageSampleEntity::class, AnomalyEventEntity::class, TripEntity::class],
-    version = 2,
+    entities = [DtcHistoryEntity::class, VoltageSampleEntity::class, AnomalyEventEntity::class, TripEntity::class,
+        MaintenanceRecordEntity::class, MaintenanceIntervalEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class CivicOsDatabase : RoomDatabase() {
@@ -15,6 +16,7 @@ abstract class CivicOsDatabase : RoomDatabase() {
     abstract fun voltageSampleDao(): VoltageSampleDao
     abstract fun anomalyEventDao(): AnomalyEventDao
     abstract fun tripDao(): TripDao
+    abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {
         /** v0.3: agrega la tabla de viajes sin borrar el historial existente. */
@@ -29,6 +31,23 @@ abstract class CivicOsDatabase : RoomDatabase() {
                         "`maxSpeedKmh` REAL NOT NULL, `source` TEXT NOT NULL, `simulated` INTEGER NOT NULL)",
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_trips_startMs` ON `trips` (`startMs`)")
+            }
+        }
+
+        /** v0.6: tablas de mantenimiento, sin tocar viajes ni historial. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `maintenance_records` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `item` TEXT NOT NULL, " +
+                        "`dateMs` INTEGER NOT NULL, `odometerKm` REAL, `cost` REAL, `shop` TEXT)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_maintenance_records_item` ON `maintenance_records` (`item`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_maintenance_records_dateMs` ON `maintenance_records` (`dateMs`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `maintenance_intervals` (" +
+                        "`item` TEXT NOT NULL, `km` INTEGER, `months` INTEGER, PRIMARY KEY(`item`))",
+                )
             }
         }
     }

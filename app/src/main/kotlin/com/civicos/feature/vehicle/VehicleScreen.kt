@@ -28,6 +28,7 @@ import com.civicos.feature.diagnostics.DiagnosticsScreen
 import com.civicos.feature.shell.VehicleTab
 import com.civicos.feature.shell.VehicleUiState
 import com.civicos.feature.honda.HondaDataScreen
+import com.civicos.feature.maintenance.MaintenanceScreen
 import com.civicos.feature.performance.PerformanceScreen
 import com.civicos.feature.trips.TripsScreen
 
@@ -61,6 +62,7 @@ fun VehicleScreen(state: VehicleUiState, initialTab: VehicleTab) {
         ) { current ->
             when (current) {
                 VehicleTab.DIAGNOSTICS -> DiagnosticsScreen(state)
+                VehicleTab.MAINTENANCE -> MaintenanceScreen(state)
                 VehicleTab.BATTERY -> BatteryScreen(state)
                 VehicleTab.TRIPS -> TripsScreen(state)
                 VehicleTab.HONDA -> HondaDataScreen(state)

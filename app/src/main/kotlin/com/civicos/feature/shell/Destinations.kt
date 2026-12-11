@@ -26,6 +26,7 @@ object Routes {
 
 enum class VehicleTab(val label: String) {
     DIAGNOSTICS("Diagnóstico"),
+    MAINTENANCE("Mantenimiento"),
     BATTERY("Batería"),
     TRIPS("Consumo y viajes"),
     HONDA("Datos Honda"),

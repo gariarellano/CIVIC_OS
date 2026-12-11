@@ -15,10 +15,14 @@ import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -38,6 +42,9 @@ import com.civicos.core.model.DistanceUnit
 import com.civicos.core.model.PressureUnit
 import com.civicos.core.model.SpeedUnit
 import com.civicos.core.model.TemperatureUnit
+import com.civicos.feature.maintenance.MaintenanceViewModel
+import com.civicos.feature.maintenance.OdometerDialog
+import com.civicos.feature.maintenance.formatKm
 
 @Composable
 fun SettingsScreen(
@@ -45,10 +52,14 @@ fun SettingsScreen(
     onOpenObd: () -> Unit,
     onOpenDeveloper: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
+    maintenance: MaintenanceViewModel = hiltViewModel(),
 ) {
     val colors = CivicTheme.colors
     val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val units = prefs.units
+    val odometer by maintenance.odometer.collectAsStateWithLifecycle()
+    var editOdometer by remember { mutableStateOf(false) }
+    if (editOdometer) OdometerDialog(odometer.km, onSave = maintenance::setOdometer, onDismiss = { editOdometer = false })
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CivicCard(Modifier.fillMaxWidth()) {
@@ -117,6 +128,15 @@ fun SettingsScreen(
         }
 
         CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Mantenimiento")
+            SettingRow(
+                "Kilometraje del tablero",
+                subtitle = (odometer.km?.let { "Actual: ${formatKm(it)}. " } ?: "Sin capturar. ") +
+                    "Se suman los km de los viajes con el OBD2; corrígelo si no coincide con el tablero.",
+            ) { CivicButton(if (odometer.km == null) "Capturar" else "Corregir", onClick = { editOdometer = true }, icon = Icons.Outlined.Speed) }
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Alertas")
             SettingRow("Voltaje bajo con motor apagado", subtitle = "Con el motor encendido se considera la carga variable de Honda") {
                 OptionSelector(UserPreferences.LOW_VOLTAGE_OPTIONS, prefs.lowVoltageAlert, { "$it V" }, viewModel::setLowVoltageAlert)
@@ -125,11 +145,11 @@ fun SettingsScreen(
 
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Acerca de")
-            Text("Civic OS ${BuildConfig.VERSION_NAME} · Fase 1 (MVP)", style = MaterialTheme.typography.titleMedium, color = colors.text)
+            Text("Civic OS ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = colors.text)
             Text("Honda Civic LX 2013 · 1.8 L R18Z1 · Automático 5 velocidades", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
             Spacer(Modifier.height(6.dp))
             Text(
-                "Pendiente: mapa integrado, cámaras, asistente CIVIC AI, historial de viajes, automatizaciones, MQTT y servidor remoto, TPMS real, investigación CAN Bus. Consulte ROADMAP.md.",
+                "Pendiente: cámaras, asistente CIVIC AI, automatizaciones, MQTT y servidor remoto, investigación CAN Bus. Consulte ROADMAP.md.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
             )
         }

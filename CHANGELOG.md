@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0] — 2026-12-11
+### Añadido
+- Control de mantenimiento (Vehículo > Mantenimiento): 12 servicios con intervalos sugeridos y editables
+  (por km, por meses o lo que llegue primero), barra verde/ámbar/roja y lo que falta para cada uno.
+- Kilometraje: se captura el del tablero y se le suman los km de los viajes reales con el OBD2.
+  Se corrige en Ajustes o en Mantenimiento. Los viajes del simulador no suman km.
+- Botón "Hecho" que guarda fecha, km, costo y taller; historial con total gastado.
+- Aviso al arrancar el motor si hay servicios por vencer o vencidos, y tarjeta del próximo servicio en Inicio.
+- El aviso del aceite se adelanta (75 % del intervalo) con muchos viajes cortos o minutos con el motor
+  arriba de 105 °C, medidos sólo con datos reales.
+### Cambiado
+- Indicador de gasolina tipo tanque: se llena al aparecer, el borde del líquido se mece, brillo y burbujas,
+  color según el nivel y marco que late en reserva. Respeta el interruptor de animaciones.
+- Base de datos versión 3 (migración sin pérdida de viajes ni historial).
+
 ## [0.5.0] — 2026-12-11
 ### Añadido
 - Lector de fallas en español: 95 códigos con "qué significa", causas, prioridad y recomendación,

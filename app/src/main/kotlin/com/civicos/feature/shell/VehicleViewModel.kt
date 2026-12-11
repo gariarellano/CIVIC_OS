@@ -4,10 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.core.datastore.UserPreferences
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.MaintenanceStatus
 import com.civicos.core.model.TripStats
 import com.civicos.core.model.VehicleSnapshot
 import com.civicos.core.model.VehicleWarning
 import com.civicos.data.BatterySessionStats
+import com.civicos.data.MaintenanceRepository
 import com.civicos.data.SystemStatus
 import com.civicos.data.SystemStatusMonitor
 import com.civicos.data.TripRecorder
@@ -31,6 +33,8 @@ data class VehicleUiState(
     val warnings: Set<VehicleWarning> = emptySet(),
     val system: SystemStatus = SystemStatus(),
     val battery: BatterySessionStats = BatterySessionStats(),
+    /** Próximo servicio de mantenimiento (null si aún no hay registros). */
+    val nextService: MaintenanceStatus? = null,
 ) {
     val nowMs: Long get() = system.nowMs
     val isStale: Boolean get() = snapshot.isStale(nowMs)
@@ -52,6 +56,7 @@ class VehicleViewModel @Inject constructor(
     repository: VehicleRepository,
     systemStatusMonitor: SystemStatusMonitor,
     trips: TripRecorder,
+    maintenance: MaintenanceRepository,
 ) : ViewModel() {
 
     private val vehicle = combine(
@@ -69,7 +74,8 @@ class VehicleViewModel @Inject constructor(
         repository.warnings,
         systemStatusMonitor.status,
         repository.batteryStats,
-    ) { base, warnings, system, battery ->
-        base.copy(warnings = warnings, system = system, battery = battery)
+        maintenance.nextService,
+    ) { base, warnings, system, battery, next ->
+        base.copy(warnings = warnings, system = system, battery = battery, nextService = next)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VehicleUiState())
 }
