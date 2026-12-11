@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -98,7 +99,8 @@ fun HomeScreen(
     val hasMediaPermission by launcher.hasMediaPermission.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            HeroCluster(state, Modifier.weight(1f).fillMaxHeight())
+            // Se reconstruye al despertar el estéreo para repetir la presentación.
+            key(IntroState.wakeEpoch) { HeroCluster(state, Modifier.weight(1f).fillMaxHeight()) }
             StatColumn(state, onOpenVehicleTab, Modifier.width(300.dp).fillMaxHeight())
         }
         Row(Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -158,7 +160,9 @@ private fun HeroCluster(state: VehicleUiState, modifier: Modifier) {
             )
         }
         AnimatedCar(
-            engineRunning = s.engineRunning == true,
+            // Con datos obsoletos (adaptador sin comunicación, auto apagado) el motor cuenta como apagado:
+            // así, al reconectar con el motor en marcha, se detecta el arranque y se encienden las luces.
+            engineRunning = s.engineRunning == true && !state.isStale,
             slideIn = firstShow && animate,
             modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.66f).padding(top = 8.dp),
         )

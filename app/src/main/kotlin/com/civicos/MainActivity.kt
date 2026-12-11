@@ -1,6 +1,8 @@
 package com.civicos
 
 import android.os.Bundle
+import android.os.PowerManager
+import com.civicos.core.designsystem.IntroState
 import androidx.compose.runtime.CompositionLocalProvider
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import androidx.activity.ComponentActivity
@@ -23,6 +25,22 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var preferences: UserPreferencesRepository
+
+    private var stoppedWithScreenOff = false
+
+    override fun onStop() {
+        super.onStop()
+        // En el estéreo, apagar el auto (ACC) apaga la pantalla pero la app sigue viva.
+        stoppedWithScreenOff = !getSystemService(PowerManager::class.java).isInteractive
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (stoppedWithScreenOff) {
+            stoppedWithScreenOff = false
+            IntroState.onScreenWake()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

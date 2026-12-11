@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -27,6 +28,21 @@ val LocalAnimationsEnabled = staticCompositionLocalOf { true }
 /** Estado de la presentación inicial: se reproduce una sola vez por arranque de la app. */
 object IntroState {
     var played: Boolean = false
+
+    /**
+     * Cambia cada vez que el estéreo despierta (pantalla encendida tras apagarse
+     * con el ACC). La pantalla de inicio se reconstruye con este valor para
+     * repetir la presentación aunque la app nunca se haya cerrado.
+     */
+    var wakeEpoch by mutableIntStateOf(0)
+        private set
+
+    fun onScreenWake() {
+        played = false
+        lastEngineRunning = null
+        wakeEpoch++
+    }
+
     /** Último estado conocido del motor, para detectar el arranque. */
     var lastEngineRunning: Boolean? = null
 }
