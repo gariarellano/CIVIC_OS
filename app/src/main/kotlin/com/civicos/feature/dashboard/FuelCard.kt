@@ -104,7 +104,7 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
                 modifier = Modifier.weight(1f).graphicsLayer { alpha = pulse }, maxLines = 1,
             )
             Text(
-                levelPercent?.let { "${(level.value * 100).roundToInt()}%" } ?: "N/D",
+                levelPercent?.let { "${it.roundToInt()}%" } ?: "N/D",
                 color = if (levelPercent == null) colors.secondaryText else colors.text,
                 fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
