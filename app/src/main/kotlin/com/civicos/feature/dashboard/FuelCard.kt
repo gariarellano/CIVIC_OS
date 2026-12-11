@@ -139,8 +139,9 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (low) "Gasolina · RESERVA" else "Gasolina",
-                        color = if (low) colors.danger else colors.secondaryText,
-                        fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
+                        // Blanco suave: el gris se pierde sobre el líquido verde.
+                        color = if (low) colors.danger else colors.text.copy(alpha = 0.85f),
+                        fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.Medium, maxLines = 1,
                         modifier = Modifier.graphicsLayer { alpha = pulse },
                     )
                     Row(verticalAlignment = Alignment.Bottom) {

@@ -38,6 +38,13 @@ class MaintenanceTest {
     }
 
     @Test
+    fun overdue_showsOnlyTheOverdueCriterion() {
+        val last = oil(ms(2026, 11, 1), 100_000.0)
+        val s = MaintenanceEvaluator.evaluate(MaintenanceItem.OIL, MaintenanceInterval(5_000, 6), last, 107_000.0, ms(2026, 11, 2), zone = zone)
+        assertEquals("pasado por 2,000 km", s.remainingText())
+    }
+
+    @Test
     fun byDate_usesCalendarMonths() {
         val interval = MaintenanceInterval(null, 6)
         val last = oil(ms(2026, 6, 1), null)

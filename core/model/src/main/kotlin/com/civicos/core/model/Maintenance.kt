@@ -63,7 +63,13 @@ data class MaintenanceStatus(
 ) {
     /** "en 300 km o en 2 meses", "pasado por 200 km", etc. */
     fun remainingText(): String {
-        val parts = listOfNotNull(kmPhrase(), dayPhrase())
+        // Si un criterio ya venció, sólo se muestra ése (no "pasado por 2,000 km o en 6 meses").
+        val overdueKm = remainingKm?.let { it <= 0 } == true
+        val overdueDays = remainingDays?.let { it < 0 } == true
+        val parts = when {
+            overdueKm || overdueDays -> listOfNotNull(kmPhrase()?.takeIf { overdueKm }, dayPhrase()?.takeIf { overdueDays })
+            else -> listOfNotNull(kmPhrase(), dayPhrase())
+        }
         return if (parts.isEmpty()) "Sin registro" else parts.joinToString(" o ")
     }
 

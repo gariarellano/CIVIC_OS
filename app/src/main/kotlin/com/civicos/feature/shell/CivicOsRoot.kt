@@ -149,7 +149,7 @@ fun MainShell(
                     nav.navigateSingle(Routes.vehicle(VehicleTab.MAINTENANCE))
                 },
                 onDismiss = maintenance::dismissReminder,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp, end = 240.dp),
             )
         }
 
@@ -182,7 +182,7 @@ private fun ServiceReminderBanner(
     val urgent = reminders.any { it.level == MaintenanceLevel.DUE }
     val tint = if (urgent) colors.danger else colors.warning
     Row(
-        modifier.width(720.dp).clip(RoundedCornerShape(18.dp)).background(colors.cardElevated)
+        modifier.width(600.dp).clip(RoundedCornerShape(18.dp)).background(colors.cardElevated)
             .border(2.dp, tint.copy(alpha = 0.8f), RoundedCornerShape(18.dp)).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
