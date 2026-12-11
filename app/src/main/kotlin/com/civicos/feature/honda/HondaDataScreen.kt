@@ -44,6 +44,9 @@ import com.civicos.feature.shell.VehicleUiState
 import com.civicos.vehicle.obd.EcuTarget
 import com.civicos.vehicle.obd.EnhancedPid
 import com.civicos.vehicle.obd.EnhancedReadResult
+import com.civicos.vehicle.obd.LeverPosition
+import com.civicos.vehicle.obd.LeverProbeAnalyzer
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun HondaDataScreen(state: VehicleUiState, viewModel: HondaDataViewModel = hiltViewModel()) {
@@ -85,11 +88,17 @@ fun HondaDataScreen(state: VehicleUiState, viewModel: HondaDataViewModel = hiltV
             SectionTitle("Marcha actual y vida del aceite")
             Spacer(Modifier.height(6.dp))
             Text(
-                "No encontré un identificador público confirmado para el Civic 2012–2015. Por eso se muestran como N/D. " +
-                    "Con el escáner de abajo puedes buscar qué identificadores responde tu auto; si alguno coincide con la marcha o la vida del aceite, se puede agregar.",
+                "Todavía no hay un identificador confirmado para el Civic 2012–2015, por eso se muestran como N/D. " +
+                    "Tu auto respondió 22 2241 y 22 2242. Con la prueba de la palanca de abajo vemos si alguno cambia con la marcha.",
                 style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText,
             )
         }
+
+        // Por seguridad la prueba se detiene si el auto se mueve.
+        LaunchedEffect(state.isMovingWithRealData) {
+            if (state.isMovingWithRealData && ui.leverWatching) viewModel.setLeverWatching(false)
+        }
+        LeverProbeCard(ui, canInteract, viewModel)
 
         ScannerCard(ui, canInteract, viewModel)
     }
@@ -171,9 +180,79 @@ private fun ScannerCard(ui: HondaDataUiState, canInteract: Boolean, viewModel: H
     }
 }
 
+@Composable
+private fun LeverProbeCard(ui: HondaDataUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
+    val colors = CivicTheme.colors
+    CivicCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Prueba de la palanca (buscar la marcha)")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Con el auto detenido, motor encendido, freno de mano puesto y el pie en el freno: activa la lectura, " +
+                "pon la palanca en cada posición, espera 2 segundos y toca su botón. Así vemos qué byte cambia con la palanca.",
+            style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText,
+        )
+        SwitchRow(
+            "Leer cada segundo", ui.leverWatching, viewModel::setLeverWatching,
+            subtitle = "Identificadores: " + ui.leverDids.joinToString(", ") { "22 " + it.toString(16).uppercase().padStart(4, '0') },
+            enabled = canInteract || ui.leverWatching,
+        )
+        ui.leverDids.forEach { did ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                Text("22 " + did.toString(16).uppercase().padStart(4, '0'), color = colors.text, fontSize = 19.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(150.dp))
+                Text(describe(ui.leverLatest[did]), color = colors.text, fontSize = 19.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            LeverPosition.entries.forEach { pos ->
+                CivicButton(
+                    pos.label + if (pos in ui.leverSamples) " ✓" else "",
+                    onClick = { viewModel.captureLever(pos) },
+                    enabled = canInteract && ui.leverWatching,
+                    outlined = pos !in ui.leverSamples,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            CivicButton("Borrar", onClick = viewModel::clearLever, enabled = ui.leverSamples.isNotEmpty(), outlined = true)
+        }
+        if (ui.leverSamples.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            ui.leverSamples.entries.sortedBy { it.key.ordinal }.forEach { (pos, values) ->
+                Text(
+                    pos.label + ":  " + values.entries.sortedBy { it.key }.joinToString("   ") { (did, data) ->
+                        did.toString(16).uppercase() + " = " + data.joinToString(" ") { it.toString(16).uppercase().padStart(2, '0') }
+                    },
+                    color = colors.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace,
+                )
+            }
+            val changes = LeverProbeAnalyzer.changes(ui.leverSamples)
+            Spacer(Modifier.height(6.dp))
+            when {
+                ui.leverSamples.size < 2 -> Text("Captura al menos dos posiciones para comparar.", style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText)
+                changes.isEmpty() -> Text("Ningún byte cambió con la palanca: estos identificadores no parecen ser la marcha.", style = MaterialTheme.typography.bodyLarge, color = colors.warning)
+                else -> changes.forEach { c ->
+                    Text(
+                        "22 ${c.did.toString(16).uppercase()} byte ${c.index + 1}: " +
+                            c.values.entries.joinToString("  ") { (p, v) -> p.label + "=" + v.toString(16).uppercase().padStart(2, '0') } +
+                            if (c.distinguishesAll) "  → distinto en cada posición, posible marcha" else "  → cambia, pero repite valores",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (c.distinguishesAll) colors.success else colors.text,
+                    )
+                }
+            }
+            Text(
+                "Toma una foto de esta tarjeta y mándamela: con eso confirmo la marcha antes de mostrarla en el tablero.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+            )
+        }
+    }
+}
+
 private fun describe(result: EnhancedReadResult?): String = when (result) {
     null -> "Sin consultar"
     is EnhancedReadResult.Value -> "Responde: ${result.hex}"
+    is EnhancedReadResult.Incomplete ->
+        "Respuesta incompleta: llegaron ${result.received} de ${result.expected} bytes (${result.hex}). Prueba con «Motor y transmisión (7E0)»."
     is EnhancedReadResult.Negative -> result.description
     EnhancedReadResult.NoResponse -> "Sin respuesta (N/D)"
     is EnhancedReadResult.Failure -> result.message

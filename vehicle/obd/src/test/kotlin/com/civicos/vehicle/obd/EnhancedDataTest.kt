@@ -30,6 +30,31 @@ class EnhancedDataTest {
     }
 
     @Test
+    fun `cut multi frame response is reported as incomplete`() {
+        // Respuesta real del Civic 2013 a 222201 por 7DF: anuncia 39 bytes y sólo llega la primera trama.
+        val result = EnhancedResponseParser.parse(Elm327Response.Data(listOf("027", "0:622201FFFFFF")), 0x2201)
+        result as EnhancedReadResult.Incomplete
+        assertEquals("FF FF FF", result.hex)
+        assertEquals(6, result.received)
+        assertEquals(0x27, result.expected)
+    }
+
+    @Test
+    fun `lever probe finds the byte that changes with each position`() {
+        val samples = mapOf(
+            LeverPosition.P to mapOf(0x2241 to intArrayOf(1, 0, 0), 0x2242 to intArrayOf(0, 0, 0)),
+            LeverPosition.R to mapOf(0x2241 to intArrayOf(2, 0, 0), 0x2242 to intArrayOf(0, 0, 0)),
+            LeverPosition.N to mapOf(0x2241 to intArrayOf(3, 0, 0), 0x2242 to intArrayOf(0, 0, 0)),
+        )
+        val changes = LeverProbeAnalyzer.changes(samples)
+        assertEquals(1, changes.size)
+        assertEquals(0x2241, changes[0].did)
+        assertEquals(0, changes[0].index)
+        assertTrue(changes[0].distinguishesAll)
+        assertTrue(LeverProbeAnalyzer.changes(mapOf(LeverPosition.P to samples[LeverPosition.P]!!)).isEmpty())
+    }
+
+    @Test
     fun `no data is not a value`() {
         assertEquals(EnhancedReadResult.NoResponse, EnhancedResponseParser.parse(Elm327Response.NoData, 0x2201))
         assertTrue(EnhancedResponseParser.parse(Elm327Response.Data(listOf("4100BE3EA813")), 0x2201) is EnhancedReadResult.Failure)

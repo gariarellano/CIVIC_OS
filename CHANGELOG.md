@@ -8,6 +8,11 @@
   Sin internet sigue funcionando en las zonas que ya se vieron o con mapas .mbtiles.
 - Tarjeta de gasolina: muestra los litros que hay y los que faltan para llenar (estimado con el tanque
   elegido en Ajustes).
+- Datos Honda: prueba de la palanca. Lee cada segundo los identificadores que respondió tu Civic (22 2241 y
+  22 2242) y, al capturar P, R, N y D con el auto detenido, muestra qué byte cambia con la palanca.
+  Todavía no se muestra la marcha en el tablero hasta confirmarla.
+- Datos Honda: si la respuesta de la ECU llega cortada (mensajes largos como 22 2201), se muestra lo que
+  llegó y se sugiere consultar al motor y transmisión (7E0), en lugar de "Respuesta no reconocida".
 
 ## [0.6.0] — 2026-12-11
 ### Añadido

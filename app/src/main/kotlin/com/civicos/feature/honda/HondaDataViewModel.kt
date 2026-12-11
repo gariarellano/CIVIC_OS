@@ -7,6 +7,7 @@ import com.civicos.vehicle.obd.EcuTarget
 import com.civicos.vehicle.obd.EnhancedPid
 import com.civicos.vehicle.obd.EnhancedReadResult
 import com.civicos.vehicle.obd.HondaEnhancedCatalog
+import com.civicos.vehicle.obd.LeverPosition
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -34,7 +35,20 @@ data class HondaDataUiState(
     val scanRejected: Int = 0,
     val scanSilent: Int = 0,
     val scanMessage: String? = null,
-)
+    /** Prueba de la palanca: lectura cada segundo de los identificadores que respondieron. */
+    val leverWatching: Boolean = false,
+    val leverLatest: Map<Int, EnhancedReadResult> = emptyMap(),
+    val leverSamples: Map<LeverPosition, Map<Int, IntArray>> = emptyMap(),
+) {
+    /** Identificadores a vigilar: los que respondieron en el escaneo, o los que ya respondió este Civic. */
+    val leverDids: List<Int>
+        get() = scanHits.filter { it.result is EnhancedReadResult.Value }.map { it.did }.ifEmpty { KNOWN_RESPONDING_DIDS }
+
+    companion object {
+        /** Respondieron en el Civic LX 2013 del usuario (escaneo 22 22xx por 7DF). */
+        val KNOWN_RESPONDING_DIDS = listOf(0x2241, 0x2242)
+    }
+}
 
 /**
  * Explorador de datos propios de Honda. Sólo usa el servicio 0x22 (lectura)
@@ -124,6 +138,38 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         }
     }
 
+    private var leverJob: Job? = null
+
+    fun setLeverWatching(on: Boolean) {
+        leverJob?.cancel()
+        leverJob = null
+        _state.update { it.copy(leverWatching = on) }
+        if (!on) return
+        leverJob = viewModelScope.launch {
+            while (isActive) {
+                val source = repository.obdSource.value
+                if (source == null) {
+                    _state.update { it.copy(leverWatching = false, scanMessage = "Disponible sólo con el adaptador OBD2 real") }
+                    return@launch
+                }
+                val target = _state.value.target
+                for (did in _state.value.leverDids) {
+                    val result = source.readEnhanced(target, did)
+                    _state.update { it.copy(leverLatest = it.leverLatest + (did to result)) }
+                }
+                delay(LEVER_INTERVAL_MS)
+            }
+        }
+    }
+
+    /** Guarda lo último que respondió el auto como la posición [position] de la palanca. */
+    fun captureLever(position: LeverPosition) = _state.update { s ->
+        val values = s.leverLatest.mapNotNull { (did, r) -> (r as? EnhancedReadResult.Value)?.let { did to it.data } }.toMap()
+        if (values.isEmpty()) s else s.copy(leverSamples = s.leverSamples + (position to values))
+    }
+
+    fun clearLever() = _state.update { it.copy(leverSamples = emptyMap()) }
+
     fun cancelScan() {
         scanJob?.cancel()
         _state.update { it.copy(scanning = false, scanMessage = "Escaneo detenido") }
@@ -132,9 +178,11 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
     override fun onCleared() {
         liveJobs.values.forEach { it.cancel() }
         scanJob?.cancel()
+        leverJob?.cancel()
     }
 
     companion object {
         private const val LIVE_INTERVAL_MS = 2_000L
+        private const val LEVER_INTERVAL_MS = 1_000L
     }
 }

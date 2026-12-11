@@ -168,6 +168,26 @@ object Elm327ResponseParser {
      * ```
      * Devuelve los bytes del mensaje o null si las líneas no siguen ese formato.
      */
+    /**
+     * Como [assembleMultiFrame] pero acepta respuestas cortadas: devuelve los
+     * bytes que sí llegaron y la longitud que anunció la ECU.
+     */
+    fun assemblePartialMultiFrame(lines: List<String>): Pair<IntArray, Int>? {
+        if (lines.size < 2) return null
+        val header = lines.first().replace(" ", "")
+        if (header.length != 3 || !hexLine.matches(header)) return null
+        val totalLength = header.toInt(16)
+        val frames = lines.drop(1).mapNotNull { line ->
+            val compact = line.replace(" ", "")
+            val match = frameIndexPrefix.find(compact) ?: return@mapNotNull null
+            val payload = hexToBytes(compact.substring(match.value.length)) ?: return@mapNotNull null
+            match.groupValues[1].toInt(16) to payload
+        }
+        if (frames.isEmpty()) return null
+        val ordered = frames.sortedBy { it.first }.flatMap { it.second.toList() }
+        return ordered.take(totalLength).toIntArray() to totalLength
+    }
+
     fun assembleMultiFrame(lines: List<String>): IntArray? {
         if (lines.size < 2) return null
         val header = lines.first().replace(" ", "")

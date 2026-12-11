@@ -61,6 +61,18 @@ sealed interface EnhancedReadResult {
         }
     }
 
+    /**
+     * La ECU empezó a responder un mensaje largo pero sólo llegó una parte
+     * (pasa con algunos adaptadores al preguntar a todas las ECU). [data] son
+     * los bytes recibidos tras el identificador; no se decodifican.
+     */
+    data class Incomplete(val did: Int, val data: IntArray, val received: Int, val expected: Int) : EnhancedReadResult {
+        val hex: String get() = data.joinToString(" ") { it.toString(16).uppercase().padStart(2, '0') }
+        override fun equals(other: Any?) = other is Incomplete && other.did == did && other.data.contentEquals(data) &&
+            other.received == received && other.expected == expected
+        override fun hashCode() = 31 * did + data.contentHashCode()
+    }
+
     data object NoResponse : EnhancedReadResult
     data class Failure(val message: String) : EnhancedReadResult
 }
@@ -93,6 +105,11 @@ object EnhancedResponseParser {
                 if (bytes[i] == NEGATIVE_RESPONSE && bytes[i + 1] == SERVICE) {
                     return EnhancedReadResult.Negative(bytes[i + 2])
                 }
+            }
+        }
+        Elm327ResponseParser.assemblePartialMultiFrame(lines)?.let { (bytes, expected) ->
+            if (bytes.size >= 3 && bytes[0] == POSITIVE_RESPONSE && bytes[1] == hi && bytes[2] == lo) {
+                return EnhancedReadResult.Incomplete(did, bytes.copyOfRange(3, bytes.size), bytes.size, expected)
             }
         }
         return EnhancedReadResult.Failure("Respuesta no reconocida: " + lines.joinToString(" "))
