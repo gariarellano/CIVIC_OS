@@ -3,6 +3,11 @@ package com.civicos.feature.dashboard
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
+import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -42,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.model.MapFollow
 import kotlinx.coroutines.delay
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.modules.OfflineTileProvider
@@ -75,8 +81,10 @@ private fun offlineMapFiles(context: Context): List<File> =
     offlineMapsDir(context)?.listFiles { f -> f.isFile && f.name.endsWith(".mbtiles", ignoreCase = true) }?.toList().orEmpty()
 
 /**
- * Tarjeta de navegación con mapa de OpenStreetMap (osmdroid) y la posición
- * GPS. El mapa no recibe toques: tocar la tarjeta abre Maps o Waze.
+ * Tarjeta de navegación con mapa de OpenStreetMap (osmdroid) en tiempo real:
+ * te sigue con una flecha que gira según tu rumbo y se acerca o aleja según la
+ * velocidad. Sin internet usa los mapas guardados o los .mbtiles copiados.
+ * El mapa no recibe toques: tocar la tarjeta abre Maps o Waze.
  */
 @Composable
 fun MapCard(onClick: () -> Unit, modifier: Modifier) {
@@ -119,7 +127,7 @@ fun MapCard(onClick: () -> Unit, modifier: Modifier) {
                         when {
                             !hasLocation -> "Sin permiso de ubicación"
                             !hasFix -> "Buscando GPS…"
-                            else -> "Toca para abrir"
+                            else -> "Te sigo · toca para abrir"
                         },
                         color = colors.secondaryText, fontSize = 14.sp,
                     )
@@ -161,7 +169,9 @@ private fun OsmMap(
             setMultiTouchControls(false)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
-            controller.setZoom(DEFAULT_ZOOM)
+            // Letras de calles un poco más grandes para leerlas en la pantalla de 720.
+            tilesScaleFactor = TILE_SCALE
+            controller.setZoom(START_ZOOM)
             controller.setCenter(DEFAULT_CENTER)
         }
     }
@@ -169,17 +179,32 @@ private fun OsmMap(
 
     LaunchedEffect(hasLocationPermission) {
         if (hasLocationPermission && overlay == null) {
-            val o = MyLocationNewOverlay(GpsMyLocationProvider(context), mapView).apply {
+            val density = context.resources.displayMetrics.density
+            val o = MyLocationNewOverlay(HeadingLocationProvider(context), mapView).apply {
+                setDirectionArrow(dotBitmap(density), arrowBitmap(density))
+                setPersonAnchor(0.5f, 0.5f)
+                setDirectionAnchor(0.5f, 0.5f)
                 enableMyLocation()
                 enableFollowLocation()
+                runOnFirstFix { mapView.post { mapView.controller.setZoom(MapFollow.DEFAULT_ZOOM) } }
             }
             mapView.overlays.add(o)
             overlay = o
         }
-        // Revisa cada 3 s si ya hay posición (no se inventa: sin GPS no hay marcador).
+        // Cada 2 s: ¿hay posición? y zoom según la velocidad real del GPS
+        // (sin GPS no hay marcador ni se inventa la velocidad).
         while (true) {
-            onFixChanged(overlay?.myLocation != null)
-            delay(3_000)
+            val fix = overlay?.lastFix
+            onFixChanged(fix != null)
+            if (fix != null) {
+                val target = MapFollow.zoomForSpeed(if (fix.hasSpeed()) fix.speed * 3.6 else null)
+                if (MapFollow.shouldChangeZoom(mapView.zoomLevelDouble, target)) {
+                    mapView.controller.zoomTo(target, ZOOM_ANIMATION_MS)
+                }
+                // Si el mapa se movió por algo, vuelve a seguirte.
+                if (overlay?.isFollowLocationEnabled == false) overlay?.enableFollowLocation()
+            }
+            delay(2_000)
         }
     }
 
@@ -221,6 +246,82 @@ private fun configureOsmdroid(context: Context) {
     config.tileFileSystemCacheTrimBytes = 250L * 1024 * 1024
 }
 
-private const val DEFAULT_ZOOM = 15.0
+/**
+ * Proveedor GPS que completa rumbo y velocidad con dos posiciones seguidas
+ * cuando el receptor no los manda. Parado conserva el último rumbo para que la
+ * flecha no baile.
+ */
+private class HeadingLocationProvider(context: Context) : GpsMyLocationProvider(context) {
+    private var previous: Location? = null
+    private var lastBearing: Float? = null
+
+    init {
+        locationUpdateMinTime = 1_000
+        locationUpdateMinDistance = 0f
+    }
+
+    override fun onLocationChanged(location: Location) {
+        val loc = Location(location)
+        val prev = previous
+        if (prev != null) {
+            val dtS = (loc.time - prev.time) / 1000.0
+            val dist = MapFollow.distanceMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude)
+            if (!loc.hasSpeed() && dtS > 0) loc.speed = (dist / dtS).toFloat()
+            val moving = loc.hasSpeed() && loc.speed >= MapFollow.MIN_SPEED_FOR_BEARING
+            if (moving && !loc.hasBearing() && dist >= 5.0) {
+                loc.bearing = MapFollow.bearingDegrees(prev.latitude, prev.longitude, loc.latitude, loc.longitude).toFloat()
+            } else if (!moving) {
+                lastBearing?.let { loc.bearing = it }
+            }
+        }
+        if (loc.hasBearing() && loc.hasSpeed() && loc.speed >= MapFollow.MIN_SPEED_FOR_BEARING) lastBearing = loc.bearing
+        if (prev == null || MapFollow.distanceMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude) >= 5.0) previous = loc
+        super.onLocationChanged(loc)
+    }
+}
+
+/** Flecha de navegación azul con borde blanco, apuntando hacia arriba (norte). */
+private fun arrowBitmap(density: Float): Bitmap {
+    val size = (44 * density).toInt()
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = AndroidCanvas(bmp)
+    val s = size.toFloat()
+    val path = AndroidPath().apply {
+        moveTo(s * 0.5f, s * 0.08f)
+        lineTo(s * 0.86f, s * 0.9f)
+        lineTo(s * 0.5f, s * 0.7f)
+        lineTo(s * 0.14f, s * 0.9f)
+        close()
+    }
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.style = Paint.Style.FILL
+    paint.color = 0xFF2F80ED.toInt()
+    c.drawPath(path, paint)
+    paint.style = Paint.Style.STROKE
+    paint.strokeWidth = 3 * density
+    paint.strokeJoin = Paint.Join.ROUND
+    paint.color = 0xFFFFFFFF.toInt()
+    c.drawPath(path, paint)
+    return bmp
+}
+
+/** Punto azul cuando todavía no se conoce el rumbo. */
+private fun dotBitmap(density: Float): Bitmap {
+    val size = (30 * density).toInt()
+    val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val c = AndroidCanvas(bmp)
+    val r = size / 2f
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    paint.color = 0xFFFFFFFF.toInt()
+    c.drawCircle(r, r, r - density, paint)
+    paint.color = 0xFF2F80ED.toInt()
+    c.drawCircle(r, r, r - 4 * density, paint)
+    return bmp
+}
+
+/** Zoom inicial sin GPS (vista del pueblo). */
+private const val START_ZOOM = 15.0
+private const val ZOOM_ANIMATION_MS = 800L
+private const val TILE_SCALE = 1.2f
 /** Centro inicial mientras no hay GPS: Huetamo, Michoacán (sin marcador de posición). */
 private val DEFAULT_CENTER = GeoPoint(18.6347, -100.8936)

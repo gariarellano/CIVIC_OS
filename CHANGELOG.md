@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] — 2026-12-11
+### Añadido
+- Mapa en tiempo real en la tarjeta de Navegación: te sigue con una flecha azul que gira según tu rumbo,
+  se acerca en calles lentas y se aleja en carretera (zoom según la velocidad del GPS), y las letras de
+  las calles se ven más grandes. Si el GPS no manda rumbo se calcula entre dos posiciones reales.
+  Sin internet sigue funcionando en las zonas que ya se vieron o con mapas .mbtiles.
+- Tarjeta de gasolina: muestra los litros que hay y los que faltan para llenar (estimado con el tanque
+  elegido en Ajustes).
+
 ## [0.6.0] — 2026-12-11
 ### Añadido
 - Mantenimiento sencillo (Vehículo > Mantenimiento): cambio de aceite (5,000 km o 6 meses), afinación con

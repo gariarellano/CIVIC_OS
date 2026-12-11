@@ -50,7 +50,8 @@ import kotlin.math.sin
  * se mueve con dos olas suaves y burbujas. Verde, ámbar o rojo según el nivel;
  * en reserva el marco late en rojo. Se dibuja en un solo Canvas a ~30 fps y
  * queda quieto si las animaciones están apagadas.
- * Los litros son una estimación con el tamaño de tanque elegido en Ajustes.
+ * Los litros que hay y los que faltan para llenar son una estimación con el
+ * tamaño de tanque elegido en Ajustes.
  */
 @Composable
 fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -83,6 +84,8 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
     }
     val pulse = rememberBlink(low, periodMs = 900)
     val liters = levelPercent?.let { it / 100.0 * tankLiters }
+    /** Litros que faltan para llenar el tanque (estimado). */
+    val missing = liters?.let { (tankLiters - it).coerceAtLeast(0.0) }
 
     // La tarjeta completa es el tanque: el líquido llena el fondo y el texto va encima.
     CivicCard(modifier.fillMaxWidth(), onClick = onClick, padding = 0.dp, accent = if (low) colors.danger else null) {
@@ -152,8 +155,14 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                         )
                         if (liters != null) {
                             Spacer(Modifier.width(10.dp))
-                            Text("≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.75f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+                            Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
                         }
+                    }
+                    if (missing != null) {
+                        Text(
+                            "faltan ≈ ${missing.roundToInt()} L para llenar",
+                            color = colors.text.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                        )
                     }
                 }
             }
