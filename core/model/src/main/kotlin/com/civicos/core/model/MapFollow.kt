@@ -32,6 +32,17 @@ object MapFollow {
     fun shouldChangeZoom(current: Double, target: Double): Boolean =
         kotlin.math.abs(current - target) >= ZOOM_HYSTERESIS
 
+    /**
+     * Velocidad a usar (m/s): la del GPS si es confiable; si no la manda, o
+     * manda casi 0 mientras las posiciones muestran que te mueves, la calculada
+     * con distancia y tiempo entre dos posiciones reales. null si no hay ninguna.
+     */
+    fun effectiveSpeed(gpsSpeed: Double?, derivedSpeed: Double?): Double? = when {
+        gpsSpeed == null -> derivedSpeed
+        gpsSpeed < 0.5 && derivedSpeed != null && derivedSpeed >= MIN_SPEED_FOR_BEARING -> derivedSpeed
+        else -> gpsSpeed
+    }
+
     /** Distancia en metros entre dos puntos (haversine). */
     fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val r = 6_371_000.0

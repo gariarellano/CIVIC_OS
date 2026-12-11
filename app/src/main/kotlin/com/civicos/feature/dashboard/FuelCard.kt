@@ -153,16 +153,14 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                             color = if (levelPercent == null) colors.secondaryText else colors.text,
                             fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
                         )
-                        if (liters != null) {
+                        if (liters != null && missing != null) {
                             Spacer(Modifier.width(10.dp))
-                            Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+                            // Dos renglones chicos junto al %: caben en la altura fija de la tarjeta.
+                            Column(Modifier.padding(bottom = 2.dp)) {
+                                Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 17.sp, maxLines = 1)
+                                Text("faltan ≈ ${missing.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 15.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
                         }
-                    }
-                    if (missing != null) {
-                        Text(
-                            "faltan ≈ ${missing.roundToInt()} L para llenar",
-                            color = colors.text.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1,
-                        )
                     }
                 }
             }

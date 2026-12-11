@@ -181,7 +181,8 @@ private fun OsmMap(
         if (hasLocationPermission && overlay == null) {
             val density = context.resources.displayMetrics.density
             val o = MyLocationNewOverlay(HeadingLocationProvider(context), mapView).apply {
-                setDirectionArrow(dotBitmap(density), arrowBitmap(density))
+                setPersonIcon(dotBitmap(density))
+                setDirectionIcon(arrowBitmap(density))
                 setPersonAnchor(0.5f, 0.5f)
                 setDirectionAnchor(0.5f, 0.5f)
                 enableMyLocation()
@@ -247,12 +248,15 @@ private fun configureOsmdroid(context: Context) {
 }
 
 /**
- * Proveedor GPS que completa rumbo y velocidad con dos posiciones seguidas
- * cuando el receptor no los manda. Parado conserva el último rumbo para que la
- * flecha no baile.
+ * Proveedor GPS que completa rumbo y velocidad con posiciones reales seguidas
+ * cuando el receptor no los manda (o manda 0 aunque te estés moviendo). Parado
+ * conserva el último rumbo para que la flecha no baile.
  */
 private class HeadingLocationProvider(context: Context) : GpsMyLocationProvider(context) {
-    private var previous: Location? = null
+    /** Última posición recibida: para la velocidad. */
+    private var last: Location? = null
+    /** Última posición a 5 m o más: para el rumbo (evita el ruido del GPS). */
+    private var anchor: Location? = null
     private var lastBearing: Float? = null
 
     init {
@@ -261,21 +265,37 @@ private class HeadingLocationProvider(context: Context) : GpsMyLocationProvider(
     }
 
     override fun onLocationChanged(location: Location) {
-        val loc = Location(location)
-        val prev = previous
-        if (prev != null) {
-            val dtS = (loc.time - prev.time) / 1000.0
-            val dist = MapFollow.distanceMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude)
-            if (!loc.hasSpeed() && dtS > 0) loc.speed = (dist / dtS).toFloat()
-            val moving = loc.hasSpeed() && loc.speed >= MapFollow.MIN_SPEED_FOR_BEARING
-            if (moving && !loc.hasBearing() && dist >= 5.0) {
-                loc.bearing = MapFollow.bearingDegrees(prev.latitude, prev.longitude, loc.latitude, loc.longitude).toFloat()
-            } else if (!moving) {
-                lastBearing?.let { loc.bearing = it }
-            }
+        // Copia sin rumbo: sólo se pone uno si es confiable (del GPS o calculado).
+        val loc = Location(location.provider).apply {
+            latitude = location.latitude
+            longitude = location.longitude
+            time = location.time
+            elapsedRealtimeNanos = location.elapsedRealtimeNanos
+            if (location.hasAccuracy()) accuracy = location.accuracy
+            if (location.hasAltitude()) altitude = location.altitude
+            if (location.hasSpeed()) speed = location.speed
         }
-        if (loc.hasBearing() && loc.hasSpeed() && loc.speed >= MapFollow.MIN_SPEED_FOR_BEARING) lastBearing = loc.bearing
-        if (prev == null || MapFollow.distanceMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude) >= 5.0) previous = loc
+        val gpsSpeed = if (loc.hasSpeed()) loc.speed.toDouble() else null
+        val derivedSpeed = last?.let { prev ->
+            val dtS = (loc.time - prev.time) / 1000.0
+            if (dtS in 0.5..10.0) MapFollow.distanceMeters(prev.latitude, prev.longitude, loc.latitude, loc.longitude) / dtS else null
+        }
+        val speed = MapFollow.effectiveSpeed(gpsSpeed, derivedSpeed)
+        val gpsHeadingUsable = gpsSpeed != null && gpsSpeed >= MapFollow.MIN_SPEED_FOR_BEARING && location.hasBearing()
+        if (gpsHeadingUsable) loc.bearing = location.bearing
+        if (speed != null) loc.speed = speed.toFloat()
+        val moving = speed != null && speed >= MapFollow.MIN_SPEED_FOR_BEARING
+        val a = anchor
+        if (moving && !gpsHeadingUsable && a != null &&
+            MapFollow.distanceMeters(a.latitude, a.longitude, loc.latitude, loc.longitude) >= 5.0
+        ) {
+            loc.bearing = MapFollow.bearingDegrees(a.latitude, a.longitude, loc.latitude, loc.longitude).toFloat()
+        } else if (!gpsHeadingUsable) {
+            lastBearing?.let { loc.bearing = it }
+        }
+        if (moving && loc.hasBearing()) lastBearing = loc.bearing
+        last = loc
+        if (a == null || MapFollow.distanceMeters(a.latitude, a.longitude, loc.latitude, loc.longitude) >= 5.0) anchor = loc
         super.onLocationChanged(loc)
     }
 }

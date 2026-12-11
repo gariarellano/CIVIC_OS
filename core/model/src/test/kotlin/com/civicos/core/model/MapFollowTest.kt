@@ -33,4 +33,13 @@ class MapFollowTest {
     fun distanceIsAboutOneKmPerHundredthDegreeLatitude() {
         assertEquals(1112.0, MapFollow.distanceMeters(18.0, -100.0, 18.01, -100.0), 5.0)
     }
+
+    @Test
+    fun speedFallsBackToPositionsWhenGpsSendsNoneOrZero() {
+        assertEquals(16.0, MapFollow.effectiveSpeed(null, 16.0)!!, 0.0)
+        assertEquals(16.0, MapFollow.effectiveSpeed(0.0, 16.0)!!, 0.0)
+        assertEquals(12.0, MapFollow.effectiveSpeed(12.0, 16.0)!!, 0.0)
+        assertEquals(0.0, MapFollow.effectiveSpeed(0.0, 0.3)!!, 0.0)
+        assertEquals(null, MapFollow.effectiveSpeed(null, null))
+    }
 }
