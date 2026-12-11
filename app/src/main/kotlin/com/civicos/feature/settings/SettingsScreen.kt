@@ -128,7 +128,10 @@ fun SettingsScreen(
         }
 
         CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Mantenimiento")
+            SectionTitle("Auto")
+            SettingRow("Tanque lleno", subtitle = "Para calcular los litros y la autonomía a partir del nivel de gasolina") {
+                OptionSelector(UserPreferences.TANK_OPTIONS, prefs.tankLiters, { "${it.toInt()} L" }, viewModel::setTankLiters)
+            }
             SettingRow(
                 "Kilometraje del tablero",
                 subtitle = (odometer.km?.let { "Actual: ${formatKm(it)}. " } ?: "Sin capturar. ") +

@@ -38,6 +38,7 @@ class UserPreferencesRepository @Inject constructor(
         val obdAutoReconnect = booleanPreferencesKey("obd_auto_reconnect")
         val lowVoltageAlert = doublePreferencesKey("low_voltage_alert")
         val animations = booleanPreferencesKey("animations_enabled")
+        val tankLiters = doublePreferencesKey("tank_liters")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -59,6 +60,7 @@ class UserPreferencesRepository @Inject constructor(
                 obdAutoReconnect = p[Keys.obdAutoReconnect] ?: true,
                 lowVoltageAlert = p[Keys.lowVoltageAlert] ?: UserPreferences.DEFAULT.lowVoltageAlert,
                 animationsEnabled = p[Keys.animations] ?: true,
+                tankLiters = p[Keys.tankLiters] ?: UserPreferences.DEFAULT.tankLiters,
             )
         }
 
@@ -72,6 +74,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setObdAutoReconnect(enabled: Boolean) = dataStore.edit { it[Keys.obdAutoReconnect] = enabled }
     suspend fun setLowVoltageAlert(volts: Double) = dataStore.edit { it[Keys.lowVoltageAlert] = volts }
     suspend fun setAnimationsEnabled(enabled: Boolean) = dataStore.edit { it[Keys.animations] = enabled }
+    suspend fun setTankLiters(liters: Double) = dataStore.edit { it[Keys.tankLiters] = liters }
 
     suspend fun setObdAdapter(address: String, name: String?) = dataStore.edit {
         it[Keys.obdAddress] = address

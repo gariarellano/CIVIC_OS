@@ -18,6 +18,7 @@
 - Legibilidad en 1280×720: gráfica de voltaje promediada y en azul, textos pequeños más grandes, textos
   que se partían en Consumo y viajes, aviso de seguridad del OBD2 actualizado, "atrás" en Conexión OBD2 y
   Simulador regresa a Ajustes, y el diálogo "Hecho" se desplaza con el teclado abierto.
+- Tamaño del tanque en Ajustes > Auto (47 L por defecto) para los litros aproximados y la autonomía.
 - Base de datos versión 3 (migración sin pérdida de viajes ni historial).
 
 ## [0.5.0] — 2026-12-11

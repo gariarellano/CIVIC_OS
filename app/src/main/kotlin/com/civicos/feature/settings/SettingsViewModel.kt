@@ -39,4 +39,5 @@ class SettingsViewModel @Inject constructor(
     fun setAutoReconnect(enabled: Boolean) = save { this.setObdAutoReconnect(enabled) }
     fun setLowVoltageAlert(v: Double) = save { this.setLowVoltageAlert(v) }
     fun setAnimationsEnabled(enabled: Boolean) = save { this.setAnimationsEnabled(enabled) }
+    fun setTankLiters(liters: Double) = save { this.setTankLiters(liters) }
 }

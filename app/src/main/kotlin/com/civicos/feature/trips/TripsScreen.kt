@@ -109,7 +109,7 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
                     caption = if (personalKmPerL == null) "Se calcula después de ${TripRecorder.MIN_KM_FOR_PERSONAL.toInt()} km con datos" else null,
                 )
                 Spacer(Modifier.height(8.dp))
-                val range = state.personalLitersPer100Km?.let { RangeEstimator.estimateRangeKm(s.fuelLevelPercent, it) }
+                val range = state.personalLitersPer100Km?.let { RangeEstimator.estimateRangeKm(s.fuelLevelPercent, it, state.preferences.tankLiters) }
                 MetricTile("Autonomía con tu consumo", UnitFormatter.distance(range, distanceUnit))
             }
         }

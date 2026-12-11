@@ -25,10 +25,13 @@ data class UserPreferences(
     val lowVoltageAlert: Double = 12.0,
     /** Animaciones del tablero (se pueden apagar si el estéreo va lento). */
     val animationsEnabled: Boolean = true,
+    /** Litros del tanque lleno, para estimar litros y autonomía a partir del %. */
+    val tankLiters: Double = 47.0,
 ) {
     companion object {
         val POLL_OPTIONS_MS = listOf(250L, 500L, 1000L)
         val LOW_VOLTAGE_OPTIONS = listOf(11.8, 12.0, 12.2)
+        val TANK_OPTIONS = listOf(40.0, 45.0, 47.0, 50.0)
         val DEFAULT = UserPreferences()
 
         fun speedUnitOf(name: String?) = SpeedUnit.entries.firstOrNull { it.name == name } ?: SpeedUnit.KMH

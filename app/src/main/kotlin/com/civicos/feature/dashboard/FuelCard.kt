@@ -38,7 +38,6 @@ import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.rememberBlink
-import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.WarningEvaluator
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -51,10 +50,10 @@ import kotlin.math.sin
  * se mueve con dos olas suaves y burbujas. Verde, ámbar o rojo según el nivel;
  * en reserva el marco late en rojo. Se dibuja en un solo Canvas a ~30 fps y
  * queda quieto si las animaciones están apagadas.
- * Los litros son una estimación con el tanque de 50 L del Civic 2013.
+ * Los litros son una estimación con el tamaño de tanque elegido en Ajustes.
  */
 @Composable
-fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
     val low = levelPercent != null && levelPercent <= WarningEvaluator.LOW_FUEL_PERCENT
@@ -83,7 +82,7 @@ fun FuelCard(levelPercent: Double?, onClick: () -> Unit, modifier: Modifier = Mo
         else -> colors.success
     }
     val pulse = rememberBlink(low, periodMs = 900)
-    val liters = levelPercent?.let { it / 100.0 * RangeEstimator.CIVIC_2013_TANK_LITERS }
+    val liters = levelPercent?.let { it / 100.0 * tankLiters }
 
     // La tarjeta completa es el tanque: el líquido llena el fondo y el texto va encima.
     CivicCard(modifier.fillMaxWidth(), onClick = onClick, padding = 0.dp, accent = if (low) colors.danger else null) {

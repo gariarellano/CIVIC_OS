@@ -377,12 +377,13 @@ private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Con tus viajes registrados se usa tu consumo real; si no, el nominal del Civic 2013.
         val personal = state.personalLitersPer100Km
-        val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal) else RangeEstimator.estimateRangeKm(s.fuelLevelPercent)
+        val tank = state.preferences.tankLiters
+        val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal, tank) else RangeEstimator.estimateRangeKm(s.fuelLevelPercent, tankLiters = tank)
         StatCard(
             Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
             UnitFormatter.distance(rememberCountUp(range), units.distance), Modifier.weight(1f),
         ) { onOpenVehicleTab(VehicleTab.TRIPS) }
-        FuelCard(s.fuelLevelPercent, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f))
+        FuelCard(s.fuelLevelPercent, state.preferences.tankLiters, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f))
         val coolant = s.coolantTempC
         StatCard(
             Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(rememberCountUp(coolant), units.temperature), Modifier.weight(1f),
