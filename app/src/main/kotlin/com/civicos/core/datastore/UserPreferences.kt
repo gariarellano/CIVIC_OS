@@ -10,7 +10,7 @@ enum class ThemeMode(val label: String) { DARK("Oscuro"), LIGHT("Claro"), SYSTEM
 
 enum class DataSourceMode(val label: String) {
     SIMULATOR("Simulador"),
-    OBD_BLUETOOTH("OBD2 Bluetooth"),
+    OBD_BLUETOOTH("Escáner OBD2 (Bluetooth o USB)"),
 }
 
 data class UserPreferences(
@@ -27,6 +27,8 @@ data class UserPreferences(
     val animationsEnabled: Boolean = true,
     /** Litros del tanque lleno, para estimar litros y autonomía a partir del %. */
     val tankLiters: Double = 47.0,
+    /** Abrir Civic OS cuando el estéreo termina de encender. */
+    val autostartOnBoot: Boolean = true,
 ) {
     companion object {
         val POLL_OPTIONS_MS = listOf(250L, 500L, 1000L)

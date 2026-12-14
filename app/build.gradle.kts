@@ -79,6 +79,7 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.osmdroid.android)
+    implementation(libs.usb.serial.android)
 
     testImplementation(libs.junit)
 }

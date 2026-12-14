@@ -21,6 +21,8 @@ import com.civicos.core.model.VehicleSnapshot
 import com.civicos.core.model.VehicleWarning
 import com.civicos.core.model.WarningEvaluator
 import com.civicos.vehicle.bluetooth.BluetoothClassicTransport
+import com.civicos.vehicle.usb.UsbObdDevices
+import com.civicos.vehicle.usb.UsbSerialTransport
 import com.civicos.vehicle.obd.ObdCommunicationLog
 import com.civicos.vehicle.obd.ObdPollingConfig
 import com.civicos.vehicle.obd.ObdVehicleDataSource
@@ -143,7 +145,12 @@ class VehicleRepository @Inject constructor(
             DataSourceMode.SIMULATOR -> simulator
             DataSourceMode.OBD_BLUETOOTH -> config.address?.let { address ->
                 ObdVehicleDataSource(
-                    transportFactory = { BluetoothClassicTransport(context, address, config.name) },
+                    transportFactory = {
+                        // "usb:VVVV:PPPP" = escáner USB; cualquier otra cosa es una dirección Bluetooth.
+                        val usb = UsbObdDevices.parse(address)
+                        if (usb != null) UsbSerialTransport(context, usb.first, usb.second, config.name)
+                        else BluetoothClassicTransport(context, address, config.name)
+                    },
                     scope = scope,
                     config = ObdPollingConfig(fastIntervalMs = config.fastPollMs, autoReconnect = config.autoReconnect),
                     log = obdLog,

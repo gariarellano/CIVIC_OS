@@ -59,6 +59,9 @@ import com.civicos.feature.shell.VehicleUiState
 import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
 import com.civicos.vehicle.bluetooth.BluetoothPermissions
 import com.civicos.vehicle.obd.ObdLogEntry
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Usb
+import kotlinx.coroutines.delay
 
 @Composable
 fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel = hiltViewModel()) {
@@ -82,11 +85,19 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
         viewModel.refreshBonded()
     }
     LaunchedEffect(hasPermissions) { if (hasPermissions) viewModel.refreshBonded() }
+    val usbDevices by viewModel.usbDevices.collectAsStateWithLifecycle()
+    // Revisa cada 2 s si se conectó o desconectó un escáner USB.
+    LaunchedEffect(Unit) {
+        while (true) {
+            viewModel.refreshUsb()
+            delay(2_000)
+        }
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CivicCard(Modifier.weight(1.4f).fillMaxHeight()) {
-                SectionTitle("Conexión OBD2 (ELM327 Bluetooth)")
+                SectionTitle("Conexión OBD2 (ELM327 Bluetooth o USB)")
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (prefs.dataSourceMode == DataSourceMode.SIMULATOR) "Fuente activa: simulador (datos NO reales)" else connectionLabel(state.connection),
@@ -128,6 +139,36 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
 
         if (state.isMovingWithRealData) {
             InfoBanner("Vehículo en movimiento: la búsqueda de dispositivos se habilita con el vehículo detenido.", colors.warning, Icons.Outlined.Info)
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Escáner por USB")
+            Spacer(Modifier.height(8.dp))
+            if (usbDevices.isEmpty()) {
+                Text(
+                    "No hay escáner USB conectado. Conéctalo al puerto USB del estéreo; si Android pregunta si abrir Civic OS, marca \"Usar de forma predeterminada\" y acepta.",
+                    style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText,
+                )
+            }
+            usbDevices.forEach { device ->
+                val selected = prefs.obdAdapterAddress == device.address
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Usb, null, tint = colors.accent, modifier = Modifier.padding(end = 10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(device.label, style = MaterialTheme.typography.titleMedium, color = colors.text)
+                        Text(
+                            "Chip ${device.chip} · ${device.address.removePrefix("usb:")}" +
+                                if (device.hasPermission) " · permiso concedido" else " · falta permiso",
+                            style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+                        )
+                    }
+                    if (selected && prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH) {
+                        StatusPill("En uso", colors.success)
+                    } else {
+                        CivicButton("Usar este", onClick = { viewModel.selectUsb(device) }, icon = Icons.Outlined.Usb, enabled = !state.isMovingWithRealData)
+                    }
+                }
+            }
         }
 
         CivicCard(Modifier.fillMaxWidth()) {

@@ -1,5 +1,17 @@
 package com.civicos.feature.settings
 
+import android.app.role.RoleManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.civicos.autostart.Autostart
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,14 +72,49 @@ fun SettingsScreen(
     val odometer by maintenance.odometer.collectAsStateWithLifecycle()
     var editOdometer by remember { mutableStateOf(false) }
     if (editOdometer) OdometerDialog(odometer.km, onSave = maintenance::setOdometer, onDismiss = { editOdometer = false })
+    val context = LocalContext.current
+    var isHome by remember { mutableStateOf(isDefaultHome(context)) }
+    var canOverlay by remember { mutableStateOf(Autostart.canOpenFromBackground(context)) }
+    // Se revisa seguido porque el usuario cambia esto en los ajustes de Android y regresa.
+    LaunchedEffect(Unit) {
+        while (true) {
+            isHome = isDefaultHome(context)
+            canOverlay = Autostart.canOpenFromBackground(context)
+            delay(2_000)
+        }
+    }
+    val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { isHome = isDefaultHome(context) }
+    val chooseHome: () -> Unit = {
+        val roleIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)
+                ?.takeIf { it.isRoleAvailable(RoleManager.ROLE_HOME) && !it.isRoleHeld(RoleManager.ROLE_HOME) }
+                ?.createRequestRoleIntent(RoleManager.ROLE_HOME)
+        } else null
+        if (roleIntent == null || runCatching { roleLauncher.launch(roleIntent) }.isFailure) launcher.openHomeSettings()
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Launcher y aplicaciones")
             SettingRow(
                 "Usar Civic OS como pantalla de inicio",
-                subtitle = "Elige Civic OS como app de inicio predeterminada del estéreo",
-            ) { CivicButton("Elegir", onClick = launcher::openHomeSettings, icon = Icons.Outlined.Home) }
+                subtitle = if (isHome) "Listo: Civic OS es la pantalla de inicio del estéreo"
+                else "Recomendado: así se abre solo al encender y con el botón de inicio",
+            ) { CivicButton(if (isHome) "Cambiar" else "Elegir", onClick = chooseHome, icon = Icons.Outlined.Home, outlined = isHome) }
+            SwitchRow(
+                "Abrir Civic OS al encender el estéreo", prefs.autostartOnBoot, viewModel::setAutostart,
+                subtitle = "Al arrancar el estéreo o al prender la pantalla con la llave",
+            )
+            if (prefs.autostartOnBoot && !canOverlay) {
+                SettingRow(
+                    "Falta un permiso para abrirse solo",
+                    subtitle = "En la lista, activa «Mostrar sobre otras apps» para Civic OS",
+                ) {
+                    CivicButton("Permitir", onClick = {
+                        runCatching { context.startActivity(Autostart.overlaySettingsIntent(context)) }
+                    }, icon = Icons.Outlined.PowerSettingsNew)
+                }
+            }
             SettingRow(
                 "Música en la pantalla de inicio",
                 subtitle = "Requiere acceso a notificaciones para leer la canción actual",
@@ -157,4 +204,11 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+/** true si Civic OS es la app de inicio predeterminada del estéreo. */
+private fun isDefaultHome(context: Context): Boolean {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+    val info = runCatching { context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) }.getOrNull()
+    return info?.activityInfo?.packageName == context.packageName
 }

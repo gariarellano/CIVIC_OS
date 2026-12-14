@@ -1,5 +1,6 @@
 package com.civicos.feature.obd
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.core.datastore.DataSourceMode
@@ -8,7 +9,10 @@ import com.civicos.data.VehicleRepository
 import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
 import com.civicos.vehicle.bluetooth.BluetoothDeviceScanner
 import com.civicos.vehicle.obd.ObdLogEntry
+import com.civicos.vehicle.usb.UsbObdDevice
+import com.civicos.vehicle.usb.UsbObdDevices
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +26,26 @@ class ObdConnectionViewModel @Inject constructor(
     private val repository: VehicleRepository,
     private val preferences: UserPreferencesRepository,
     private val scanner: BluetoothDeviceScanner,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    private val _usbDevices = MutableStateFlow<List<UsbObdDevice>>(emptyList())
+    /** Escáneres OBD2 USB conectados ahora mismo. */
+    val usbDevices: StateFlow<List<UsbObdDevice>> = _usbDevices.asStateFlow()
+
+    fun refreshUsb() {
+        _usbDevices.value = UsbObdDevices.list(context)
+    }
+
+    /** Usa el escáner USB: pide el permiso de Android si falta y cambia la fuente a OBD2 real. */
+    fun selectUsb(device: UsbObdDevice) {
+        stopScan()
+        UsbObdDevices.requestPermission(context, device.vendorId, device.productId)
+        viewModelScope.launch {
+            preferences.setObdAdapter(device.address, device.label)
+            preferences.setDataSourceMode(DataSourceMode.OBD_BLUETOOTH)
+        }
+    }
 
     val log: StateFlow<List<ObdLogEntry>> = repository.obdLog.entries
     val supportedPids: StateFlow<Set<Int>> = repository.supportedPids

@@ -13,6 +13,12 @@
   Todavía no se muestra la marcha en el tablero hasta confirmarla.
 - Datos Honda: si la respuesta de la ECU llega cortada (mensajes largos como 22 2201), se muestra lo que
   llegó y se sugiere consultar al motor y transmisión (7E0), en lugar de "Respuesta no reconocida".
+- Escáner OBD2 por USB (ELM327 con chip FTDI, CH340, PL2303 o CP210x). Al conectarlo, Android ofrece
+  abrir Civic OS y queda elegido solo; también se puede elegir en Ajustes > Conexión OBD2. La velocidad
+  del puerto se detecta sola. Sigue siendo sólo lectura.
+- Abrir Civic OS al encender el estéreo: al terminar de arrancar y al prender la pantalla con la llave.
+  En Ajustes se puede elegir Civic OS como pantalla de inicio y dar el permiso «Mostrar sobre otras apps»
+  que Android pide para abrirse solo.
 
 ## [0.6.0] — 2026-12-11
 ### Añadido

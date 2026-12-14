@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chips USB-serie de los escáneres ELM327 USB: FTDI, CH340/CH341, PL2303 y CP210x. -->
+<resources>
+    <usb-device vendor-id="1027" />
+    <usb-device vendor-id="6790" />
+    <usb-device vendor-id="1659" />
+    <usb-device vendor-id="4292" />
+</resources>

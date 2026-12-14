@@ -1,9 +1,9 @@
 package com.civicos.vehicle.obd
 
 /**
- * Transporte de bytes hacia un adaptador ELM327. Existe una implementación
- * Bluetooth Classic (SPP) en la app; BLE, USB y WiFi pueden añadirse
- * implementando esta misma interfaz.
+ * Transporte de bytes hacia un adaptador ELM327. La app implementa
+ * Bluetooth Classic (SPP) y USB (adaptadores serie FTDI, CH340, PL2303 y
+ * CP210x); BLE y WiFi pueden añadirse implementando esta misma interfaz.
  */
 interface ObdTransport {
     /** Nombre legible del destino (p. ej. "OBDII 00:1D:A5:68:98:8B"). */
@@ -29,7 +29,7 @@ interface ObdTransport {
 enum class TransportKind(val label: String, val implemented: Boolean) {
     BLUETOOTH_CLASSIC("Bluetooth Classic (SPP)", true),
     BLUETOOTH_LE("Bluetooth LE", false),
-    USB("USB", false),
+    USB("USB", true),
     WIFI("WiFi", false),
 }
 
