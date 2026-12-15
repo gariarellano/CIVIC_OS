@@ -6,6 +6,7 @@ import androidx.compose.material.icons.outlined.CarRental
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.OndemandVideo
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Speed
@@ -33,6 +34,12 @@ enum class DockShortcut(
     YOUTUBE("YouTube", Icons.Outlined.PlayCircle, listOf("com.google.android.youtube", "app.revanced.android.youtube", "com.liskovsoft.smarttubetv.beta", "com.google.android.apps.youtube.music"), listOf("youtube")),
     NETFLIX("Netflix", Icons.Outlined.OndemandVideo, listOf("com.netflix.mediaclient"), listOf("netflix")),
     OBD2("OBD2", Icons.Outlined.Speed, internal = true),
+    /** App de teléfono Bluetooth del estéreo (el nombre cambia según la marca). */
+    PHONE(
+        "Teléfono", Icons.Outlined.Phone,
+        listOf("com.syu.bt", "com.fyt.btphone", "com.android.bluetooth.phone", "com.ts.bt", "com.microntek.bluetooth", "com.google.android.dialer", "com.android.dialer"),
+        listOf("bluetooth", "btphone", "bt phone", "teléfono", "telefono", "dialer", "marcador"),
+    ),
     CAMERA("Cámara", Icons.Outlined.CameraAlt, emptyList(), listOf("avin", "camera", "cámara", "camara", "reverse", "dvr", "dashcam")),
 }
 

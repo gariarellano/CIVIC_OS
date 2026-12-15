@@ -44,6 +44,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.FixedDesignCanvas
+import com.civicos.core.designsystem.HudBackground
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -96,7 +98,6 @@ fun MainShell(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val serviceReminder by maintenance.startupReminder.collectAsStateWithLifecycle()
     val apps by launcher.apps.collectAsStateWithLifecycle()
-    val choices by launcher.dockChoices.collectAsStateWithLifecycle()
     val picker by launcher.picker.collectAsStateWithLifecycle()
     val toast by launcher.toast.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -111,24 +112,33 @@ fun MainShell(
     }
 
     Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
+        HudBackground()
         Column(Modifier.fillMaxSize()) {
-            TopStatusBar(state = state, onOpenObd = { nav.navigateSingle(Routes.OBD) })
-            Row(Modifier.weight(1f)) {
-                NavRail(
-                    selected = RailDestination.forRoute(currentRoute),
-                    onSelect = { d ->
-                        val route = d.route
-                        if (route != null) nav.navigateSingle(route) else openShortcut(DockShortcut.MAPS)
-                    },
-                )
-                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 14.dp, top = 12.dp)) {
-                    ContentNavHost(nav, state, launcher, openShortcut)
-                }
+            TopStatusBar(
+                state = state,
+                onHome = { nav.navigateSingle(Routes.HOME) },
+                onApps = { nav.navigateSingle(Routes.APPS) },
+            )
+            Box(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                ContentNavHost(nav, state, launcher, openShortcut)
             }
             Dock(
-                iconFor = { launcher.iconFor(it, apps, choices) },
-                onOpen = openShortcut,
+                currentRoute = currentRoute,
+                onOpen = { item ->
+                    val route = item.route
+                    val shortcut = item.shortcut
+                    when {
+                        route != null -> nav.navigateSingle(route)
+                        shortcut != null -> openShortcut(shortcut)
+                    }
+                },
                 onLongPress = launcher::repickShortcut,
+            )
+            BottomStrip(
+                state = state,
+                onVehicle = { nav.navigateSingle(Routes.vehicle(VehicleTab.DIAGNOSTICS)) },
+                onObd = { nav.navigateSingle(Routes.OBD) },
+                onWarnings = { nav.navigateSingle(Routes.vehicle(VehicleTab.DIAGNOSTICS)) },
             )
         }
 
@@ -149,7 +159,7 @@ fun MainShell(
                     nav.navigateSingle(Routes.vehicle(VehicleTab.MAINTENANCE))
                 },
                 onDismiss = maintenance::dismissReminder,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp, end = 240.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
             )
         }
 
@@ -159,7 +169,7 @@ fun MainShell(
                 launcher.consumeToast()
             }
             Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp).clip(RoundedCornerShape(50))
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 170.dp).clip(RoundedCornerShape(50))
                     .background(CivicTheme.colors.cardElevated).padding(horizontal = 24.dp, vertical = 12.dp),
             ) { Text(message, color = CivicTheme.colors.text, fontSize = 20.sp) }
         }

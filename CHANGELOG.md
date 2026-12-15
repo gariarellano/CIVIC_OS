@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.8.0] — 2026-12-15
+### Cambiado
+- Lavado de cara completo con estilo HUD negro y rojo neón: fondo con halo rojo y rejilla, tarjetas con
+  borde rojo brillante (sin desenfoque, para no cargar la GPU del estéreo).
+- Barra superior nueva: botones de Inicio y Apps, letrero CIVIC OS al centro, iconos de Bluetooth,
+  Wi-Fi y GPS, voltaje de la batería y reloj grande. Se quitó la barra lateral.
+- Inicio nuevo: reloj, fecha y temperatura exterior (sólo si el auto la reporta; si no, N/D) arriba del
+  mapa en tiempo real; velocímetro de 0 a 220 con la velocidad en grande y la foto de tu Civic;
+  barra de temperatura del motor (C–H) y de gasolina (E–F) por segmentos con %, autonomía y litros que
+  faltan; fila con ODO (el kilometraje que capturaste), cambio y TRIP A (viaje en curso); tarjeta de música
+  y tarjeta de datos OBD2 (RPM, temperatura del motor, consumo promedio), marcada si es simulada o vieja.
+- Dock de 7 botones grandes: Navegación, Música, Teléfono, Android Auto, CarPlay, Datos del Auto y
+  Ajustes. YouTube, Netflix, Waze, Cámara y OBD2 siguen en Apps.
+- Franja inferior con el estado del escáner OBD2 (punto verde/ámbar/rojo) y avisos.
+- La tarjeta de gasolina con ola se reemplazó por la barra por segmentos del diseño nuevo.
+- No se usan logotipos de Honda: los letreros son texto.
+
 ## [0.7.0] — 2026-12-11
 ### Añadido
 - Mapa en tiempo real en la tarjeta de Navegación: te sigue con una flecha azul que gira según tu rumbo,

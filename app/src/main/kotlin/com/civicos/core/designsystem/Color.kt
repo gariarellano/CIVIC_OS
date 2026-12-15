@@ -7,19 +7,19 @@ import com.civicos.core.model.Severity
 
 /** Paleta Civic OS (modo oscuro por defecto). */
 object CivicPalette {
-    val Background = Color(0xFF050506)
-    val Surface = Color(0xFF0D0E11)
-    val Card = Color(0xFF15171C)
-    /** Rojo de acento (fase 1.5, diseño negro/rojo). */
-    val Primary = Color(0xFFE3202E)
+    val Background = Color(0xFF020203)
+    val Surface = Color(0xFF09090B)
+    val Card = Color(0xFF0D0A0C)
+    /** Rojo neón del diseño HUD (v0.8). */
+    val Primary = Color(0xFFFF1F2D)
     /** Azul eléctrico original: se conserva para gráficas y estados informativos. */
     val Accent = Color(0xFF329BFF)
     val Success = Color(0xFF39E58C)
     val Warning = Color(0xFFFFB020)
     val Danger = Color(0xFFFF4545)
     val Text = Color(0xFFFFFFFF)
-    val SecondaryText = Color(0xFF94A3B8)
-    val Outline = Color(0xFF2A2D35)
+    val SecondaryText = Color(0xFFA7ADB8)
+    val Outline = Color(0xFF3A1D22)
     val CarBody = Color(0xFF0B0E12)
 }
 
@@ -53,7 +53,7 @@ val DarkCivicColors = CivicColors(
     background = CivicPalette.Background,
     surface = CivicPalette.Surface,
     card = CivicPalette.Card,
-    cardElevated = Color(0xFF1E2128),
+    cardElevated = Color(0xFF1A1114),
     outline = CivicPalette.Outline,
     primary = CivicPalette.Primary,
     accent = CivicPalette.Accent,
