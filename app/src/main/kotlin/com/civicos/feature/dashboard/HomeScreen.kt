@@ -224,7 +224,7 @@ private fun HudCluster(
                     )
                     // Velocidad digital.
                     Column(
-                        Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
+                        Modifier.align(Alignment.TopCenter).padding(top = 112.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         val speed = s.speedKmh
@@ -241,7 +241,7 @@ private fun HudCluster(
                         // con el motor en marcha, se detecta el arranque y se encienden las luces.
                         engineRunning = s.engineRunning == true && !state.isStale,
                         slideIn = firstShow && animate,
-                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.70f),
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.84f),
                     )
                     val warning = state.warnings.firstOrNull()
                     if (warning != null) {
