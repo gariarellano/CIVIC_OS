@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -126,8 +127,8 @@ fun HomeScreen(
     val hasMediaPermission by launcher.hasMediaPermission.collectAsStateWithLifecycle()
     val odometer by maintenance.odometer.collectAsStateWithLifecycle()
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.width(280.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ClockCard(state, Modifier.fillMaxWidth().height(156.dp))
+        Column(Modifier.width(270.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ClockCard(state, Modifier.fillMaxWidth().height(214.dp))
             MapCard(onClick = onOpenNavigation, modifier = Modifier.fillMaxWidth().weight(1f))
         }
         // Se reconstruye al despertar el estéreo para repetir la presentación.
@@ -139,7 +140,7 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
         }
-        Column(Modifier.width(312.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.width(292.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             HudMediaCard(
                 nowPlaying = nowPlaying,
                 hasPermission = hasMediaPermission,
@@ -160,24 +161,39 @@ fun HomeScreen(
 private fun ClockCard(state: VehicleUiState, modifier: Modifier) {
     val colors = CivicTheme.colors
     CivicCard(modifier, padding = 14.dp) {
-        Text(TimeFormat.time(state.nowMs), color = colors.text, fontSize = 54.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(
-            TimeFormat.date(state.nowMs).replaceFirstChar { it.titlecase(Locale.forLanguageTag("es-MX")) },
-            color = colors.secondaryText, fontSize = 18.sp, maxLines = 1,
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(TimeFormat.time(state.nowMs), color = colors.text, fontSize = 62.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(longDate(state.nowMs), color = colors.text, fontSize = 20.sp, maxLines = 1)
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().height(2.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.primary, Color.Transparent))),
         )
         Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Thermostat, null, tint = colors.primary, modifier = Modifier.size(24.dp))
-            Spacer(Modifier.width(6.dp))
-            val outside = state.snapshot.outsideTempC
-            Text("Exterior ", color = colors.secondaryText, fontSize = 18.sp)
+        val outside = state.snapshot.outsideTempC
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Thermostat, null, tint = colors.primary, modifier = Modifier.size(38.dp))
+            Spacer(Modifier.width(10.dp))
             Text(
                 UnitFormatter.temperature(outside, state.preferences.units.temperature),
                 color = if (outside == null) colors.secondaryText else colors.text,
-                fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                fontSize = 40.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
         }
+        Text("Temperatura exterior", color = colors.secondaryText, fontSize = 15.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
+        Spacer(Modifier.weight(1f))
     }
+}
+
+private val DAYS = listOf("Dom.", "Lun.", "Mar.", "Mié.", "Jue.", "Vie.", "Sáb.")
+private val MONTHS = listOf("Ene.", "Feb.", "Mar.", "Abr.", "May.", "Jun.", "Jul.", "Ago.", "Sep.", "Oct.", "Nov.", "Dic.")
+
+/** "Mar. 15 Dic. 2026". */
+private fun longDate(ms: Long): String {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+    return "${DAYS[c.get(java.util.Calendar.DAY_OF_WEEK) - 1]} ${c.get(java.util.Calendar.DAY_OF_MONTH)} " +
+        "${MONTHS[c.get(java.util.Calendar.MONTH)]} ${c.get(java.util.Calendar.YEAR)}"
 }
 
 /** Velocímetro central con la foto del auto, barras de temperatura y gasolina, ODO, cambio y viaje. */
@@ -195,66 +211,91 @@ private fun HudCluster(
     // La presentación (auto entrando) se hace una vez por arranque.
     val firstShow = remember { val first = !IntroState.played; IntroState.played = true; first }
 
-    Column(modifier) {
-        Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            CoolantBar(state, Modifier.width(112.dp).fillMaxHeight().clickable { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) })
-            Box(Modifier.weight(1f).fillMaxHeight()) {
-                val speedMax = if (units.speed == SpeedUnit.KMH) 220f else 140f
-                Speedometer(
-                    value = s.speedKmh?.let { UnitFormatter.convertSpeed(it, units.speed).toFloat() },
-                    maxValue = speedMax,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // Velocidad digital.
-                Column(
-                    Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val speed = s.speedKmh
-                    Text(
-                        speed?.let { UnitFormatter.convertSpeed(it, units.speed).roundToInt().toString() } ?: UnitFormatter.NOT_AVAILABLE,
-                        color = if (speed == null) colors.secondaryText else colors.text,
-                        fontSize = if (speed == null) 48.sp else 80.sp,
-                        fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, maxLines = 1,
+    Box(modifier.clusterFrame(colors.primary)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                CoolantBar(state, Modifier.width(92.dp).fillMaxHeight().clickable { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) })
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    val speedMax = if (units.speed == SpeedUnit.KMH) 220f else 140f
+                    Speedometer(
+                        value = s.speedKmh?.let { UnitFormatter.convertSpeed(it, units.speed).toFloat() },
+                        maxValue = speedMax,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    Text(units.speed.symbol, color = colors.secondaryText, fontSize = 18.sp)
-                }
-                AnimatedCar(
-                    // Con datos obsoletos el motor cuenta como apagado: así, al reconectar
-                    // con el motor en marcha, se detecta el arranque y se encienden las luces.
-                    engineRunning = s.engineRunning == true && !state.isStale,
-                    slideIn = firstShow && animate,
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.86f),
-                )
-                val warning = state.warnings.firstOrNull()
-                if (warning != null) {
-                    val critical = warning == VehicleWarning.OVERHEATING || warning == VehicleWarning.LOW_BATTERY
-                    val tint = if (critical) colors.danger else colors.warning
-                    val blink = rememberBlink(critical)
-                    Box(
-                        Modifier.align(Alignment.TopCenter).graphicsLayer { alpha = blink }.clip(RoundedCornerShape(50))
-                            .background(Color(0xE6140A0D)).border(1.dp, tint, RoundedCornerShape(50))
-                            .padding(horizontal = 14.dp, vertical = 5.dp),
+                    // Velocidad digital.
+                    Column(
+                        Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("⚠ ${warning.label}" + if (s.source.isSimulated) " (simulado)" else "", color = tint, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        val speed = s.speedKmh
+                        Text(
+                            speed?.let { UnitFormatter.convertSpeed(it, units.speed).roundToInt().toString() } ?: UnitFormatter.NOT_AVAILABLE,
+                            color = if (speed == null) colors.secondaryText else colors.text,
+                            fontSize = if (speed == null) 48.sp else 84.sp,
+                            fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, maxLines = 1,
+                        )
+                        Text(units.speed.symbol, color = colors.text, fontSize = 20.sp)
                     }
-                } else {
-                    state.nextService?.let { next ->
-                        ServicePill(next, onClick = { onOpenVehicleTab(VehicleTab.MAINTENANCE) }, modifier = Modifier.align(Alignment.TopCenter))
+                    AnimatedCar(
+                        // Con datos obsoletos el motor cuenta como apagado: así, al reconectar
+                        // con el motor en marcha, se detecta el arranque y se encienden las luces.
+                        engineRunning = s.engineRunning == true && !state.isStale,
+                        slideIn = firstShow && animate,
+                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(0.70f),
+                    )
+                    val warning = state.warnings.firstOrNull()
+                    if (warning != null) {
+                        val critical = warning == VehicleWarning.OVERHEATING || warning == VehicleWarning.LOW_BATTERY
+                        val tint = if (critical) colors.danger else colors.warning
+                        val blink = rememberBlink(critical)
+                        Box(
+                            Modifier.align(Alignment.TopCenter).padding(top = 4.dp).graphicsLayer { alpha = blink }.clip(RoundedCornerShape(50))
+                                .background(Color(0xE6140A0D)).border(1.dp, tint, RoundedCornerShape(50))
+                                .padding(horizontal = 14.dp, vertical = 5.dp),
+                        ) {
+                            Text("⚠ ${warning.label}" + if (s.source.isSimulated) " (simulado)" else "", color = tint, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        }
+                    } else {
+                        state.nextService?.let { next ->
+                            ServicePill(next, onClick = { onOpenVehicleTab(VehicleTab.MAINTENANCE) }, modifier = Modifier.align(Alignment.TopCenter).padding(top = 4.dp))
+                        }
                     }
                 }
+                FuelBar(state, Modifier.width(100.dp).fillMaxHeight().clickable { onOpenVehicleTab(VehicleTab.TRIPS) })
             }
-            FuelBar(state, Modifier.width(124.dp).fillMaxHeight().clickable { onOpenVehicleTab(VehicleTab.TRIPS) })
+            BottomInfoRow(state, odometerKm, onOpenVehicleTab, Modifier.fillMaxWidth().height(50.dp))
         }
-        Spacer(Modifier.height(6.dp))
-        BottomInfoRow(state, odometerKm, onOpenVehicleTab, Modifier.fillMaxWidth().height(52.dp))
     }
 }
 
 /**
- * Arco del velocímetro: 220° abierto hacia abajo, marcas cada 10 y números
- * cada 20. Lo fijo (marcas y números) se guarda en caché; sólo el arco rojo
- * se redibuja cuando cambia la velocidad.
+ * Marco de neón del tablero central: bordes superiores biselados y laterales
+ * inclinados, con resplandor por trazos (sin blur).
+ */
+private fun Modifier.clusterFrame(red: Color): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    val cut = 34.dp.toPx()
+    val path = Path().apply {
+        moveTo(cut * 2.2f, 0f)
+        lineTo(w - cut * 2.2f, 0f)
+        lineTo(w, cut * 2.4f)
+        lineTo(w, h - cut * 0.6f)
+        lineTo(w - cut * 0.6f, h)
+        lineTo(cut * 0.6f, h)
+        lineTo(0f, h - cut * 0.6f)
+        lineTo(0f, cut * 2.4f)
+        close()
+    }
+    drawPath(path, Brush.verticalGradient(listOf(Color(0x66000000), Color(0x33140608), Color(0x99000000))))
+    for (i in 3 downTo 1) drawPath(path, red.copy(alpha = 0.07f), style = Stroke(width = i * 6.dp.toPx()))
+    drawPath(path, Brush.verticalGradient(listOf(red, red.copy(alpha = 0.35f), red)), style = Stroke(width = 2.dp.toPx()))
+}
+
+/**
+ * Velocímetro tipo HUD: aro cromado, banda roja ancha de 240°, marcas cada 5
+ * y números grandes cada 20, aguja roja y resplandor interior. Lo fijo se
+ * guarda en caché; la banda encendida y la aguja se redibujan con la velocidad.
  */
 @Composable
 private fun Speedometer(value: Float?, maxValue: Float, modifier: Modifier) {
@@ -263,94 +304,123 @@ private fun Speedometer(value: Float?, maxValue: Float, modifier: Modifier) {
     val target = ((value ?: 0f) / maxValue).coerceIn(0f, 1f)
     val progress by animateFloatAsState(target, if (animate) tween(350) else snap(), label = "speed")
     val measurer = rememberTextMeasurer()
-    val labelStyle = TextStyle(color = colors.secondaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-    val start = 160f
-    val sweep = 220f
+    val labelStyle = TextStyle(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+    val start = 150f
+    val sweep = 230f
     Box(
         modifier.drawWithCache {
-            val radius = minOf(size.width / 2f, size.height * 0.56f) - 14.dp.toPx()
+            val radius = minOf(size.width / 2f, size.height * 0.62f) - 12.dp.toPx()
             val center = Offset(size.width / 2f, radius + 14.dp.toPx())
-            val arcTopLeft = Offset(center.x - radius, center.y - radius)
-            val arcSize = Size(radius * 2, radius * 2)
-                        val labels = (0..maxValue.toInt() step 20).map { v ->
-                val angle = Math.toRadians((start + sweep * v / maxValue).toDouble())
+            fun at(r: Float, deg: Float): Offset {
+                val a = Math.toRadians(deg.toDouble())
+                return Offset(center.x + (r * cos(a)).toFloat(), center.y + (r * sin(a)).toFloat())
+            }
+            fun box(r: Float) = Pair(Offset(center.x - r, center.y - r), Size(r * 2, r * 2))
+            val band = 16.dp.toPx()
+            val (bandTl, bandSize) = box(radius)
+            val (chromeTl, chromeSize) = box(radius + band / 2 + 7.dp.toPx())
+            val (rimTl, rimSize) = box(radius + band / 2 + 2.dp.toPx())
+            // Números cada 20 (sin el 0, que queda detrás del auto como en el diseño).
+            val labels = (20..maxValue.toInt() step 20).map { v ->
                 val layout = measurer.measure(v.toString(), labelStyle)
-                val r = radius - 34.dp.toPx()
-                val pos = Offset(
-                    center.x + (r * cos(angle)).toFloat() - layout.size.width / 2f,
-                    center.y + (r * sin(angle)).toFloat() - layout.size.height / 2f,
-                )
-                layout to pos
+                val p = at(radius - band / 2 - 34.dp.toPx(), start + sweep * v / maxValue)
+                layout to Offset(p.x - layout.size.width / 2f, p.y - layout.size.height / 2f)
             }
-            val ticks = (0..(maxValue / 10).toInt()).map { i ->
-                val angle = Math.toRadians((start + sweep * i * 10 / maxValue).toDouble())
-                val major = i % 2 == 0
-                val outer = radius - 8.dp.toPx()
-                val inner = outer - (if (major) 14.dp else 7.dp).toPx()
-                Triple(
-                    Offset(center.x + (outer * cos(angle)).toFloat(), center.y + (outer * sin(angle)).toFloat()),
-                    Offset(center.x + (inner * cos(angle)).toFloat(), center.y + (inner * sin(angle)).toFloat()),
-                    major,
-                )
+            val ticks = (0..(maxValue / 5).toInt()).map { i ->
+                val deg = start + sweep * i * 5 / maxValue
+                val major = i % 4 == 0
+                val outer = radius - band / 2 - 2.dp.toPx()
+                val inner = outer - (if (major) 16.dp else if (i % 2 == 0) 9.dp else 6.dp).toPx()
+                Triple(at(outer, deg), at(inner, deg), major)
             }
-            val trackWidth = 10.dp.toPx()
+            val bandBrush = Brush.sweepGradient(
+                listOf(Color(0xFF7A0710), colors.primary, Color(0xFFFF5A62), colors.primary, Color(0xFF7A0710)),
+                center = center,
+            )
             onDrawBehind {
-                // Halo rojo tenue detrás del velocímetro.
+                // Resplandor rojo interior.
                 drawCircle(
-                    Brush.radialGradient(listOf(colors.primary.copy(alpha = 0.14f), Color.Transparent), center = center, radius = radius * 1.1f),
-                    radius = radius * 1.1f, center = center,
+                    Brush.radialGradient(
+                        listOf(colors.primary.copy(alpha = 0.26f), colors.primary.copy(alpha = 0.08f), Color.Transparent),
+                        center = center, radius = radius,
+                    ),
+                    radius = radius, center = center,
                 )
-                // Aro exterior fino.
-                drawArc(colors.primary.copy(alpha = 0.35f), start - 4f, sweep + 8f, false, Offset(arcTopLeft.x - 6.dp.toPx(), arcTopLeft.y - 6.dp.toPx()),
-                    Size(arcSize.width + 12.dp.toPx(), arcSize.height + 12.dp.toPx()), style = Stroke(1.5.dp.toPx()))
-                // Pista.
-                drawArc(Color(0xFF2A1418), start, sweep, false, arcTopLeft, arcSize, style = Stroke(trackWidth, cap = StrokeCap.Round))
+                // Aro cromado y filo rojo.
+                drawArc(
+                    Brush.sweepGradient(listOf(Color(0xFF5A5D63), Color(0xFFE9ECF0), Color(0xFF6B6E74), Color(0xFFE9ECF0), Color(0xFF5A5D63)), center = center),
+                    start - 3f, sweep + 6f, false, chromeTl, chromeSize, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round),
+                )
+                drawArc(colors.primary.copy(alpha = 0.55f), start - 2f, sweep + 4f, false, rimTl, rimSize, style = Stroke(1.5.dp.toPx()))
+                // Banda apagada.
+                drawArc(Color(0xFF3A0A10), start, sweep, false, bandTl, bandSize, style = Stroke(band))
+                // Banda encendida hasta la velocidad actual, con resplandor.
+                if (progress > 0.002f) {
+                    for (i in 3 downTo 1) {
+                        drawArc(colors.primary.copy(alpha = 0.10f), start, sweep * progress, false, bandTl, bandSize, style = Stroke(band + i * 8.dp.toPx()))
+                    }
+                    drawArc(bandBrush, start, sweep * progress, false, bandTl, bandSize, style = Stroke(band))
+                }
                 ticks.forEach { (a, b, major) ->
-                    drawLine(if (major) colors.text.copy(alpha = 0.85f) else colors.secondaryText.copy(alpha = 0.5f), a, b, strokeWidth = if (major) 3f else 2f)
+                    drawLine(
+                        if (major) Color.White else Color.White.copy(alpha = 0.55f), a, b,
+                        strokeWidth = if (major) 3.dp.toPx() else 1.5.dp.toPx(),
+                    )
                 }
                 labels.forEach { (layout, pos) -> drawText(layout, topLeft = pos) }
-                if (progress > 0.002f) {
-                    // Resplandor sin blur: trazos más anchos y transparentes debajo del arco.
-                    for (i in 3 downTo 1) {
-                        drawArc(colors.primary.copy(alpha = 0.09f), start, sweep * progress, false, arcTopLeft, arcSize,
-                            style = Stroke(trackWidth + i * 7.dp.toPx(), cap = StrokeCap.Round))
-                    }
-                    drawArc(
-                        Brush.sweepGradient(listOf(Color(0xFF8A0A14), colors.primary, Color(0xFFFF6A70), Color(0xFF8A0A14)), center = center),
-                        start, sweep * progress, false, arcTopLeft, arcSize, style = Stroke(trackWidth, cap = StrokeCap.Round),
-                    )
-                    // Punta brillante.
-                    val tip = Math.toRadians((start + sweep * progress).toDouble())
-                    drawCircle(Color.White, 4.dp.toPx(), Offset(center.x + (radius * cos(tip)).toFloat(), center.y + (radius * sin(tip)).toFloat()))
-                }
+                // Aguja.
+                val deg = start + sweep * progress
+                val tip = at(radius + band / 2, deg)
+                val base = at(radius * 0.58f, deg)
+                drawLine(colors.primary.copy(alpha = 0.25f), base, tip, strokeWidth = 12.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(colors.primary, base, tip, strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(Color(0xFFFFB0B4), at(radius * 0.75f, deg), tip, strokeWidth = 1.5.dp.toPx(), cap = StrokeCap.Round)
             }
         },
     )
 }
 
 /**
- * Barra vertical por segmentos (de abajo hacia arriba). [fraction] null deja
- * todos los segmentos apagados (N/D). [colorAt] da el color de cada segmento
- * según su posición 0..1.
+ * Barra vertical por segmentos (de abajo hacia arriba) con corchete de neón
+ * por fuera. [fraction] null deja todos los segmentos apagados (N/D).
  */
 @Composable
-private fun SegmentBar(fraction: Float?, modifier: Modifier, segments: Int = 12, colorAt: (Float) -> Color) {
+private fun SegmentBar(fraction: Float?, modifier: Modifier, bracketLeft: Boolean, segments: Int = 12, colorAt: (Float) -> Color) {
     val dim = Color(0xFF2A1418)
+    val red = CivicTheme.colors.primary
     Canvas(modifier) {
+        val inset = 10.dp.toPx()
+        // Corchete curvo.
+        val bx = if (bracketLeft) 0f else size.width
+        val inward = if (bracketLeft) inset else -inset
+        val bracket = Path().apply {
+            moveTo(bx + inward, 0f)
+            quadraticBezierTo(bx, 0f, bx, inset)
+            lineTo(bx, size.height - inset)
+            quadraticBezierTo(bx, size.height, bx + inward, size.height)
+        }
+        drawPath(bracket, red.copy(alpha = 0.25f), style = Stroke(6.dp.toPx()))
+        drawPath(bracket, Color(0xFFE6E8EC), style = Stroke(2.dp.toPx()))
+
+        val left = if (bracketLeft) inset + 4.dp.toPx() else 0f
+        val right = if (bracketLeft) size.width else size.width - inset - 4.dp.toPx()
+        val w = right - left
         val gap = 4.dp.toPx()
-        val h = (size.height - gap * (segments - 1)) / segments
+        val h = (size.height - 8.dp.toPx() - gap * (segments - 1)) / segments
         val lit = fraction?.let { (it.coerceIn(0f, 1f) * segments).roundToInt() } ?: 0
         for (i in 0 until segments) {
-            val y = size.height - (i + 1) * h - i * gap
+            val y = size.height - 4.dp.toPx() - (i + 1) * h - i * gap
             val on = i < lit
             val c = colorAt((i + 0.5f) / segments)
-            // Segmento inclinado (paralelogramo) como en el tablero HUD.
-            val skew = size.width * 0.18f
-            val path = Path().apply {
-                moveTo(skew, y); lineTo(size.width, y); lineTo(size.width - skew, y + h); lineTo(0f, y + h); close()
+            if (on) {
+                drawRoundRect(c.copy(alpha = 0.3f), Offset(left - 2f, y - 2f), Size(w + 4f, h + 4f), CornerRadius(4f, 4f))
+                drawRoundRect(
+                    Brush.horizontalGradient(listOf(c, c.copy(red = minOf(1f, c.red * 1.1f), green = minOf(1f, c.green + 0.25f), blue = minOf(1f, c.blue + 0.25f)), c), startX = left, endX = right),
+                    Offset(left, y), Size(w, h), CornerRadius(3f, 3f),
+                )
+            } else {
+                drawRoundRect(dim, Offset(left, y), Size(w, h), CornerRadius(3f, 3f))
             }
-            drawPath(path, if (on) c else dim)
-            if (on) drawPath(path, c.copy(alpha = 0.35f), style = Stroke(5f))
         }
     }
 }
@@ -368,24 +438,25 @@ private fun CoolantBar(state: VehicleUiState, modifier: Modifier) {
         else -> colors.text
     }
     Column(modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.DeviceThermostat, "Temperatura del motor", tint = colors.primary, modifier = Modifier.size(30.dp))
+        Icon(Icons.Outlined.DeviceThermostat, "Temperatura del motor", tint = colors.text, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(4.dp))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("H", color = colors.danger, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("C", color = colors.secondaryText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(8.dp))
             // Escala de 40 °C (frío) a 120 °C (caliente).
             SegmentBar(
                 coolant?.let { ((it - 40.0) / 80.0).toFloat() },
-                Modifier.width(30.dp).fillMaxHeight().graphicsLayer { alpha = blink },
+                Modifier.width(36.dp).fillMaxHeight().graphicsLayer { alpha = blink },
+                bracketLeft = true,
             ) { p ->
                 when {
                     p > 0.86f -> colors.danger
                     p > 0.74f -> colors.warning
                     else -> colors.primary
                 }
+            }
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+                Text("H", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+                Text("C", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -410,20 +481,21 @@ private fun FuelBar(state: VehicleUiState, modifier: Modifier) {
     val range = if (personal != null) RangeEstimator.estimateRangeKm(pct, personal, tank) else RangeEstimator.estimateRangeKm(pct, tankLiters = tank)
     val missing = pct?.let { tank * (100.0 - it.coerceIn(0.0, 100.0)) / 100.0 }
     Column(modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Outlined.LocalGasStation, "Gasolina", tint = colors.primary, modifier = Modifier.size(30.dp))
+        Icon(Icons.Outlined.LocalGasStation, "Gasolina", tint = colors.text, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(4.dp))
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+                Text("F", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+                Text("E", color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+            }
+            Spacer(Modifier.width(6.dp))
             SegmentBar(
                 pct?.let { (it / 100.0).toFloat() },
-                Modifier.width(30.dp).fillMaxHeight().graphicsLayer { alpha = blink },
+                Modifier.width(36.dp).fillMaxHeight().graphicsLayer { alpha = blink },
+                bracketLeft = false,
             ) { p -> if (p < 0.14f) colors.danger else colors.primary }
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
-                Text("F", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text("E", color = colors.danger, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         Text(
             UnitFormatter.percent(rememberCountUp(pct)).replace(" ", ""),
             color = when {
@@ -431,31 +503,30 @@ private fun FuelBar(state: VehicleUiState, modifier: Modifier) {
                 low -> colors.danger
                 else -> colors.text
             },
-            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             modifier = Modifier.graphicsLayer { alpha = blink },
         )
         Text(
             range?.let { "≈" + UnitFormatter.distance(it, state.preferences.units.distance) } ?: "≈ N/D",
-            color = colors.secondaryText, fontSize = 15.sp, maxLines = 1,
+            color = colors.text, fontSize = 15.sp, maxLines = 1,
         )
         Text(
             missing?.let { "faltan ≈${it.roundToInt()} L" } ?: "faltan N/D",
-            color = colors.secondaryText, fontSize = 15.sp, maxLines = 1,
+            color = colors.secondaryText, fontSize = 14.sp, maxLines = 1,
         )
     }
 }
 
-/** Fila inferior del tablero: ODO | cambio | TRIP A. */
+/** Fila inferior del tablero: ODO | cambio | TRIP A, sin cajas, como en el diseño. */
 @Composable
 private fun BottomInfoRow(state: VehicleUiState, odometerKm: Double?, onOpenVehicleTab: (VehicleTab) -> Unit, modifier: Modifier) {
-    val colors = CivicTheme.colors
     val distanceUnit = state.preferences.units.distance
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         InfoCell(
             "ODO", formatKm(odometerKm).replace(" km", ""), if (odometerKm != null) "km" else "",
             Modifier.weight(1f).fillMaxHeight().clickable { onOpenVehicleTab(VehicleTab.MAINTENANCE) },
         )
-        GearBadge(state, Modifier.width(92.dp).fillMaxHeight())
+        GearBadge(state, Modifier.width(88.dp).fillMaxHeight().padding(vertical = 3.dp))
         val trip = state.currentTrip
         InfoCell(
             "TRIP A",
@@ -470,16 +541,16 @@ private fun BottomInfoRow(state: VehicleUiState, odometerKm: Double?, onOpenVehi
 private fun InfoCell(label: String, value: String, unit: String, modifier: Modifier) {
     val colors = CivicTheme.colors
     Row(
-        modifier.neonFrame(colors.primary, corner = 10.dp, glow = 0.4f).padding(horizontal = 12.dp),
+        modifier.padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Text(label, color = colors.secondaryText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE || unit.isEmpty()) colors.secondaryText else colors.text, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.width(10.dp))
+        Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE || unit.isEmpty()) colors.secondaryText else colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         if (unit.isNotEmpty()) {
             Spacer(Modifier.width(4.dp))
-            Text(unit, color = colors.secondaryText, fontSize = 15.sp)
+            Text(unit, color = colors.text, fontSize = 17.sp)
         }
     }
 }
@@ -508,7 +579,7 @@ private fun GearBadge(state: VehicleUiState, modifier: Modifier) {
     }
 }
 
-/** Tarjeta de música compacta del HUD. */
+/** Tarjeta de música del HUD: portada roja, título, avance y controles grandes. */
 @Composable
 private fun HudMediaCard(
     nowPlaying: NowPlaying?,
@@ -523,13 +594,36 @@ private fun HudMediaCard(
     val colors = CivicTheme.colors
     CivicCard(modifier, padding = 14.dp) {
         if (!hasPermission) {
-            Text("Música", color = colors.secondaryText, fontSize = 17.sp)
-            Spacer(Modifier.height(6.dp))
-            Text("Permite el acceso a notificaciones para ver y controlar lo que suena.", color = colors.text, fontSize = 17.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ArtBox(null, onOpenSource, 72.dp)
+                Spacer(Modifier.width(12.dp))
+                Text("Permite el acceso a notificaciones para ver lo que suena.", color = colors.text, fontSize = 16.sp)
+            }
             Spacer(Modifier.weight(1f))
             CivicButton("Permitir acceso", onClick = onRequestPermission, icon = Icons.Outlined.MusicNote)
         } else {
             MediaContent(nowPlaying, onPlayPause, onNext, onPrevious, onOpenSource)
+        }
+    }
+}
+
+@Composable
+private fun ArtBox(art: androidx.compose.ui.graphics.ImageBitmap?, onClick: () -> Unit, size: Dp) {
+    val colors = CivicTheme.colors
+    Box(
+        Modifier.size(size)
+            .drawBehind {
+                val r = 14.dp.toPx()
+                drawRoundRect(Brush.linearGradient(listOf(Color(0xFF5A0B12), Color(0xFF1A0507))), cornerRadius = CornerRadius(r, r))
+            }
+            .neonFrame(colors.primary, corner = 14.dp, glow = 1f, fill = false)
+            .clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (art != null) {
+            Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(Icons.Outlined.MusicNote, null, tint = colors.primary, modifier = Modifier.size(size * 0.6f))
         }
     }
 }
@@ -543,56 +637,45 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaContent(
     onOpenSource: () -> Unit,
 ) {
     val colors = CivicTheme.colors
-    run {
-        var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-        val playing = nowPlaying?.isPlaying == true
-        LaunchedEffect(playing) {
-            while (playing) {
-                now = SystemClock.elapsedRealtime()
-                delay(1_000)
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    val playing = nowPlaying?.isPlaying == true
+    LaunchedEffect(playing) {
+        while (playing) {
+            now = SystemClock.elapsedRealtime()
+            delay(1_000)
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ArtBox(nowPlaying?.art, onOpenSource, 92.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                nowPlaying?.let { it.title ?: "Sin título" } ?: "Sin reproducción",
+                color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            val artist = nowPlaying?.artist
+            if (!artist.isNullOrBlank()) {
+                Text(artist, color = colors.secondaryText, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val art = nowPlaying?.art
-            Box(
-                Modifier.size(82.dp).neonFrame(colors.primary, corner = 12.dp, glow = 0.6f).clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenSource),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (art != null) {
-                    Image(art, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                } else {
-                    Icon(Icons.Outlined.MusicNote, null, tint = colors.primary, modifier = Modifier.size(42.dp))
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    nowPlaying?.let { it.title ?: "Sin título" } ?: "Sin reproducción",
-                    color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    nowPlaying?.artist ?: if (nowPlaying == null) "Pon música en cualquier app" else "",
-                    color = colors.secondaryText, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        Spacer(Modifier.weight(1f))
-        val position = nowPlaying?.currentPositionMs(now)
-        val duration = nowPlaying?.durationMs
-        LinearMeter(
-            if (position != null && duration != null && duration > 0) position.toFloat() / duration else 0f,
-            colors.primary, height = 5.dp,
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(position?.let(::formatMs) ?: "0:00", color = colors.secondaryText, fontSize = 14.sp)
-            Spacer(Modifier.weight(1f))
-            Text(duration?.let(::formatMs) ?: "0:00", color = colors.secondaryText, fontSize = 14.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            MediaButton(Icons.Filled.SkipPrevious, "Anterior", onPrevious, 50.dp)
-            MediaButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Reproducir o pausar", onPlayPause, 60.dp, ring = true)
-            MediaButton(Icons.Filled.SkipNext, "Siguiente", onNext, 50.dp)
-        }
+    }
+    Spacer(Modifier.weight(1f))
+    val position = nowPlaying?.currentPositionMs(now)
+    val duration = nowPlaying?.durationMs
+    val fraction = if (position != null && duration != null && duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
+    Canvas(Modifier.fillMaxWidth().height(12.dp)) {
+        val y = size.height / 2
+        drawLine(Color(0xFF3A3C42), Offset(0f, y), Offset(size.width, y), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        val x = size.width * fraction
+        if (x > 0f) drawLine(colors.primary, Offset(0f, y), Offset(x, y), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(colors.primary.copy(alpha = 0.35f), 8.dp.toPx(), Offset(x.coerceAtLeast(6.dp.toPx()), y))
+        drawCircle(colors.primary, 5.dp.toPx(), Offset(x.coerceAtLeast(6.dp.toPx()), y))
+    }
+    Spacer(Modifier.height(4.dp))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        MediaButton(Icons.Filled.SkipPrevious, "Anterior", onPrevious, 58.dp)
+        MediaButton(if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "Reproducir o pausar", onPlayPause, 66.dp, ring = true)
+        MediaButton(Icons.Filled.SkipNext, "Siguiente", onNext, 58.dp)
     }
 }
 
@@ -600,18 +683,21 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaContent(
 private fun MediaButton(icon: ImageVector, description: String, onClick: () -> Unit, size: Dp, ring: Boolean = false) {
     val colors = CivicTheme.colors
     Box(
-        Modifier.size(size).clip(CircleShape)
-            .then(if (ring) Modifier.background(colors.primary.copy(alpha = 0.16f)).border(2.dp, colors.primary, CircleShape) else Modifier)
+        Modifier.size(size)
+            .then(
+                if (ring) Modifier.drawBehind {
+                    val r = size.toPx() / 2
+                    drawCircle(Brush.radialGradient(listOf(Color(0xFF3A0A10), Color(0xFF0D0507))), r)
+                    drawCircle(colors.primary.copy(alpha = 0.25f), r - 2.dp.toPx(), style = Stroke(7.dp.toPx()))
+                    drawCircle(colors.primary, r - 2.dp.toPx(), style = Stroke(2.5.dp.toPx()))
+                } else Modifier,
+            )
+            .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, tint = colors.text, modifier = Modifier.size(size * 0.62f))
     }
-}
-
-private fun formatMs(ms: Long): String {
-    val total = ms / 1000
-    return "%d:%02d".format(total / 60, total % 60)
 }
 
 /** Datos rápidos de OBD2: RPM, temperatura del motor y consumo promedio. */
@@ -622,7 +708,9 @@ private fun ObdCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifi
     val units = state.preferences.units
     CivicCard(modifier, onClick = onClick, padding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("DATOS OBD2", color = colors.secondaryText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.Memory, null, tint = colors.text, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("OBD", color = colors.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             when {
                 s.source.isSimulated -> Text("SIMULADO", color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 state.isStale -> Text("DATOS VIEJOS", color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -631,53 +719,71 @@ private fun ObdCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifi
         }
         Spacer(Modifier.weight(1f))
         val stale = state.isStale
-        ObdRow(Icons.Outlined.Speed, "RPM", UnitFormatter.rpm(s.rpm), stale)
-        Spacer(Modifier.weight(1f))
+        ObdRow(Icons.Outlined.Speed, "RPM", UnitFormatter.rpm(s.rpm), "rpm", stale)
+        ObdDivider()
         val coolant = s.coolantTempC
         ObdRow(
-            Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(coolant, units.temperature), stale,
+            Icons.Outlined.DeviceThermostat, "Temp. Motor", UnitFormatter.temperature(coolant, units.temperature, withSymbol = false), units.temperature.symbol, stale,
             alert = coolant != null && coolant >= WarningEvaluator.OVERHEAT_C,
         )
-        Spacer(Modifier.weight(1f))
+        ObdDivider()
         // Promedio del viaje en curso; si no hay, tu promedio personal de viajes anteriores.
         val tripAvg = state.currentTrip?.averageKmPerLiter
         val personalKmL = state.personalLitersPer100Km?.takeIf { it > 0 }?.let { 100.0 / it }
         val avg = tripAvg ?: personalKmL
         ObdRow(
-            Icons.Outlined.LocalGasStation, "Consumo prom.",
-            if (avg == null) UnitFormatter.NOT_AVAILABLE else "${UnitFormatter.economy(avg, units.distance)} ${UnitFormatter.economyUnit(units.distance)}",
-            stale,
+            Icons.Outlined.LocalGasStation, "Consumo Prom.",
+            if (avg == null) UnitFormatter.NOT_AVAILABLE else UnitFormatter.economy(avg, units.distance),
+            UnitFormatter.economyUnit(units.distance), stale,
         )
         Spacer(Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun ObdRow(icon: ImageVector, label: String, value: String, stale: Boolean, alert: Boolean = false) {
+private fun ObdDivider() {
+    Box(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp).height(1.dp)
+            .background(Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF5A5D63), Color.Transparent))),
+    )
+}
+
+@Composable
+private fun ObdRow(icon: ImageVector, label: String, value: String, unit: String, stale: Boolean, alert: Boolean = false) {
     val colors = CivicTheme.colors
     val blink = rememberBlink(alert)
+    val na = value == UnitFormatter.NOT_AVAILABLE
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = colors.primary, modifier = Modifier.size(28.dp))
+        Icon(icon, null, tint = colors.text, modifier = Modifier.size(26.dp))
         Spacer(Modifier.width(10.dp))
-        Text(label, color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(label, color = colors.text, fontSize = 17.sp, modifier = Modifier.weight(1f), maxLines = 1)
         Text(
             value,
             color = when {
                 alert -> colors.danger
-                value == UnitFormatter.NOT_AVAILABLE || stale -> colors.secondaryText
+                na || stale -> colors.secondaryText
                 else -> colors.text
             },
-            fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            fontSize = 23.sp, fontWeight = FontWeight.Medium, maxLines = 1,
             modifier = Modifier.graphicsLayer { alpha = blink },
         )
+        if (!na) {
+            Spacer(Modifier.width(4.dp))
+            Text(unit, color = colors.text, fontSize = 15.sp, maxLines = 1)
+        }
     }
+}
+
+private fun formatMs(ms: Long): String {
+    val total = ms / 1000
+    return "%d:%02d".format(total / 60, total % 60)
 }
 
 /**
  * Foto del Civic con efectos ligeros: entrada deslizándose, faros y calaveras
  * que se encienden con un destello al arrancar el motor y un brillo que
  * recorre la carrocería cada pocos segundos. Las posiciones de las luces son
- * fracciones de la imagen civic_hero (900 × 575, auto mirando a la izquierda).
+ * fracciones de la imagen civic_hud_car (469 × 199, auto de tres cuartos mirando a la derecha).
  */
 @Composable
 private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modifier) {
@@ -723,15 +829,15 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
 
     Box(
         modifier
-            .aspectRatio(900f / 575f)
+            .aspectRatio(469f / 199f)
             .graphicsLayer {
                 translationX = -size.width * 0.35f * (1f - enter.value)
                 alpha = enter.value
             },
     ) {
         Image(
-            painter = painterResource(R.drawable.civic_hero),
-            contentDescription = "Honda Civic 2013 negro",
+            painter = painterResource(R.drawable.civic_hud_car),
+            contentDescription = "Civic negro",
             contentScale = ContentScale.FillBounds,
             modifier = Modifier
                 .fillMaxSize()
@@ -764,14 +870,11 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
                     radius = size.width * radius, center = c,
                 )
             }
-            // Faro delantero (izquierda) y su haz.
-            glow(0.255f, 0.43f, 0.11f, Color(0xFFE8F4FF), 0.85f)
-            glow(0.215f, 0.44f, 0.035f, Color.White, 1f)
-            glow(0.34f, 0.405f, 0.03f, Color(0xFFFFB347), 0.7f)
-            // Luz de la defensa delantera.
-            glow(0.12f, 0.6f, 0.05f, Color(0xFFE8F4FF), 0.35f)
-            // Calavera trasera (extremo derecho).
-            glow(0.975f, 0.18f, 0.07f, Color(0xFFFF2030), 0.9f)
+            // Faros delanteros (lado derecho de la foto) y calavera trasera (izquierda).
+            glow(0.64f, 0.53f, 0.09f, Color(0xFFE8F4FF), 0.75f)
+            glow(0.62f, 0.53f, 0.03f, Color.White, 0.9f)
+            glow(0.94f, 0.55f, 0.06f, Color(0xFFE8F4FF), 0.75f)
+            glow(0.035f, 0.40f, 0.05f, Color(0xFFFF2030), 0.85f)
         }
     }
 }

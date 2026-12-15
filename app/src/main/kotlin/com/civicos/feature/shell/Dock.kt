@@ -1,5 +1,7 @@
 package com.civicos.feature.shell
 
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -88,7 +90,8 @@ fun Dock(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .neonFrame(colors.primary, corner = 16.dp, glow = if (selected) 1.6f else 0.6f)
+                    .dockBevel(colors.primary, selected)
+                    .neonFrame(colors.primary, corner = 16.dp, glow = if (selected) 1.6f else 0.7f, fill = false)
                     .clip(RoundedCornerShape(16.dp))
                     .combinedClickable(
                         onClick = { onOpen(item) },
@@ -97,9 +100,9 @@ fun Dock(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(item.icon, contentDescription = item.label, tint = if (selected) colors.primary else colors.text, modifier = Modifier.size(40.dp))
-                Spacer(Modifier.height(6.dp))
-                Text(item.label, color = colors.text, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Icon(item.icon, contentDescription = item.label, tint = if (selected) colors.primary else colors.text, modifier = Modifier.size(44.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(item.label, color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -166,4 +169,34 @@ fun BottomStrip(state: VehicleUiState, onVehicle: () -> Unit, onObd: () -> Unit,
             }
         }
     }
+}
+
+/**
+ * Relieve del botón del dock: degradado metálico oscuro (más claro arriba),
+ * reflejo fino en la orilla superior y una línea roja encendida abajo.
+ */
+private fun Modifier.dockBevel(red: Color, selected: Boolean): Modifier = drawBehind {
+    val r = 16.dp.toPx()
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color(0xFF2C2A2E), Color(0xFF141215), Color(0xFF0A0809))),
+        cornerRadius = CornerRadius(r, r),
+    )
+    // Reflejo superior.
+    drawRoundRect(
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), endY = size.height * 0.35f),
+        cornerRadius = CornerRadius(r, r),
+    )
+    // Brillo rojo desde abajo.
+    drawRoundRect(
+        Brush.verticalGradient(
+            listOf(Color.Transparent, red.copy(alpha = if (selected) 0.45f else 0.22f)),
+            startY = size.height * 0.55f, endY = size.height,
+        ),
+        cornerRadius = CornerRadius(r, r),
+    )
+    val y = size.height - 2.dp.toPx()
+    drawLine(
+        Brush.horizontalGradient(listOf(Color.Transparent, red, Color.Transparent)),
+        Offset(r, y), Offset(size.width - r, y), strokeWidth = if (selected) 3.dp.toPx() else 2.dp.toPx(),
+    )
 }
