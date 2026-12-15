@@ -7,6 +7,8 @@ adb wait-for-device
 adb shell wm size 1280x720
 adb shell wm density 160
 adb shell settings put system screen_off_timeout 1800000
+# Evita el aviso de Android "Viewing full screen" en las capturas.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r -g apk/*.apk
 adb logcat -c
 adb shell monkey -p com.civicos.app -c android.intent.category.LAUNCHER 1
@@ -34,6 +36,7 @@ PY
   sleep 4
 }
 
+tap "Got it"
 shot 01-inicio
 sleep 10
 shot 02-inicio-10s
