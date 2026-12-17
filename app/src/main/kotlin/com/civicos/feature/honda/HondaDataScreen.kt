@@ -28,6 +28,14 @@ import com.civicos.vehicle.obd.Evidence
 import com.civicos.vehicle.obd.HondaDid
 import com.civicos.vehicle.obd.HondaSignalCatalog
 import com.civicos.vehicle.obd.SaePidNames
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Insights
+import com.civicos.core.designsystem.StatusDot
+import com.civicos.vehicle.obd.BitSignal
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -91,45 +99,48 @@ fun HondaDataScreen(state: VehicleUiState, viewModel: HondaDataViewModel = hiltV
     }
     LaunchedEffect(realConnected) { viewModel.refreshAdapterInfo() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        LabHeader(ui, viewModel, realConnected, canInteract)
-        if (!realConnected) {
-            InfoBanner(
-                "Conecta el escáner OBD2 para consultar. Con el simulador no se muestran datos Honda: nada aquí es inventado.",
-                colors.warning, Icons.Outlined.WarningAmber,
-            )
-        } else if (state.isMovingWithRealData) {
-            InfoBanner("Por seguridad, las consultas manuales se desactivan con el auto en movimiento.", colors.warning, Icons.Outlined.WarningAmber)
-        }
-        OptionSelector(
-            options = LabSection.entries, selected = ui.section, label = { it.label },
-            onSelect = viewModel::setSection, modifier = Modifier.fillMaxWidth(),
-        )
-        when (ui.section) {
-            LabSection.SIGNALS -> SignalsSection(ui, state, canInteract, viewModel)
-            LabSection.PIDS -> PidsSection(ui, realConnected)
-            LabSection.ADAPTER -> AdapterSection(ui, canInteract, viewModel)
-            LabSection.TOOLS -> {
-                CivicCard(Modifier.fillMaxWidth()) {
-                    SectionTitle("Computadora a consultar")
-                    Spacer(Modifier.height(8.dp))
-                    OptionSelector(
-                        options = EcuTarget.entries, selected = ui.target, label = { it.label },
-                        onSelect = viewModel::setTarget, enabled = canInteract && !ui.scanning,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LabSidebar(ui, viewModel, realConnected, canInteract, state.isMovingWithRealData, Modifier.width(318.dp).fillMaxHeight())
+        Column(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (ui.section) {
+                LabSection.SIGNALS -> SignalsSection(ui, canInteract, viewModel)
+                LabSection.PIDS -> PidsSection(ui, realConnected)
+                LabSection.ADAPTER -> AdapterSection(ui, canInteract, viewModel)
+                LabSection.TOOLS -> {
+                    CivicCard(Modifier.fillMaxWidth()) {
+                        SectionTitle("Computadora a consultar")
+                        Spacer(Modifier.height(8.dp))
+                        OptionSelector(
+                            options = EcuTarget.entries, selected = ui.target, label = { it.label },
+                            onSelect = viewModel::setTarget, enabled = canInteract && !ui.scanning,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    LeverProbeCard(ui, canInteract, viewModel)
+                    ScannerCard(ui, canInteract, viewModel)
                 }
-                LeverProbeCard(ui, canInteract, viewModel)
-                ScannerCard(ui, canInteract, viewModel)
             }
+            Text(HondaSignalCatalog.ATTRIBUTION, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
         }
-        Text(HondaSignalCatalog.ATTRIBUTION, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
     }
 }
 
-/** Encabezado: título, estado, resumen y acciones principales. */
+/**
+ * Panel izquierdo: identidad del laboratorio, estado del escáner, resumen,
+ * secciones y acciones. Fijo, para que lo importante siempre esté a la vista.
+ */
 @Composable
-private fun LabHeader(ui: HondaDataUiState, viewModel: HondaDataViewModel, realConnected: Boolean, canInteract: Boolean) {
+private fun LabSidebar(
+    ui: HondaDataUiState,
+    viewModel: HondaDataViewModel,
+    realConnected: Boolean,
+    canInteract: Boolean,
+    moving: Boolean,
+    modifier: Modifier,
+) {
     val colors = CivicTheme.colors
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
@@ -141,55 +152,99 @@ private fun LabHeader(ui: HondaDataUiState, viewModel: HondaDataViewModel, realC
         decodedSignals += viewModel.catalog.firstOrNull { it.did == did }?.signals?.count { it.decode(data) != null } ?: 0
     }
     val pcmRoute = ui.labResults.values.mapNotNull { it.route }.firstOrNull { it == EcuRoute.PCM_11 || it == EcuRoute.PCM_29 }
-    Box(
-        Modifier.fillMaxWidth().clip(CardShape)
-            .background(Brush.horizontalGradient(listOf(colors.primary.copy(alpha = 0.22f), colors.card, colors.card)))
-            .border(1.dp, colors.primary.copy(alpha = 0.45f), CardShape)
-            .padding(18.dp),
+
+    Column(
+        modifier.clip(CardShape)
+            .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.20f), colors.card, colors.card)))
+            .border(1.dp, colors.primary.copy(alpha = 0.40f), CardShape)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Science, null, tint = colors.primary, modifier = Modifier.size(40.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Laboratorio Honda", color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        "Civic 2013 · 1.8 R18Z1 · automático de 5 · sólo lectura",
-                        color = colors.secondaryText, fontSize = 17.sp,
-                    )
-                }
-                StatusPill(
-                    if (realConnected) "ESCÁNER CONECTADO" else "SIN ESCÁNER",
-                    if (realConnected) colors.success else colors.secondaryText,
-                )
-                Spacer(Modifier.width(12.dp))
-                CivicButton(
-                    if (copied) "Copiado" else "Copiar reporte",
-                    onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())); copied = true },
-                    icon = Icons.Outlined.ContentCopy, outlined = true,
-                )
-                Spacer(Modifier.width(10.dp))
-                if (ui.labRunningAll) {
-                    CivicButton("Detener", onClick = viewModel::stopLab, icon = Icons.Outlined.Stop, outlined = true)
-                } else {
-                    CivicButton("Probar todo", onClick = viewModel::probeAll, icon = Icons.Outlined.PlayArrow, enabled = canInteract)
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SummaryTile("Consultas probadas", "$tested / ${viewModel.catalog.size}", colors.text, Modifier.weight(1f))
-                SummaryTile("Responden en tu Civic", "$responded", if (responded > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
-                SummaryTile("Señales con valor", "$decodedSignals", if (decodedSignals > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
-                SummaryTile("Ruta del motor", pcmRoute?.shortLabel ?: "Sin probar", if (pcmRoute != null) colors.accent else colors.secondaryText, Modifier.weight(1f))
-            }
-            if (ui.labRunningAll) {
-                Spacer(Modifier.height(10.dp))
-                LinearProgressIndicator(
-                    progress = { tested / viewModel.catalog.size.toFloat() }, color = colors.primary, trackColor = colors.outline,
-                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.18f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Science, null, tint = colors.primary, modifier = Modifier.size(30.dp)) }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("Laboratorio Honda", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Civic 2013 · R18Z1 · AT 5 vel.", color = colors.secondaryText, fontSize = 15.sp, maxLines = 1)
             }
         }
+        Spacer(Modifier.height(12.dp))
+        val (statusText, statusColor) = when {
+            !realConnected -> "Sin escáner: conecta el OBD2" to colors.warning
+            moving -> "En movimiento: consultas en pausa" to colors.warning
+            else -> "Escáner listo · sólo lectura" to colors.success
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(statusColor.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusDot(statusColor, size = 10.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(statusText, color = statusColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Probadas", "$tested/${viewModel.catalog.size}", colors.text, Modifier.weight(1f))
+            SummaryTile("Responden", "$responded", if (responded > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryTile("Señales", "$decodedSignals", if (decodedSignals > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
+            SummaryTile("Ruta motor", pcmRoute?.shortLabel ?: "—", if (pcmRoute != null) colors.accent else colors.secondaryText, Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+        LabSection.entries.forEach { section ->
+            val selected = section == ui.section
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (selected) colors.primary else Color.Transparent)
+                    .clickable { viewModel.setSection(section) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    when (section) {
+                        LabSection.SIGNALS -> Icons.Outlined.Insights
+                        LabSection.PIDS -> Icons.Outlined.GridView
+                        LabSection.ADAPTER -> Icons.Outlined.Speed
+                        LabSection.TOOLS -> Icons.Outlined.Build
+                    },
+                    null, tint = if (selected) Color.White else colors.secondaryText, modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    section.label, color = if (selected) Color.White else colors.text, fontSize = 18.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f),
+                )
+                val badge = when (section) {
+                    LabSection.SIGNALS -> if (tested > 0) "$responded/$tested" else null
+                    LabSection.PIDS -> ui.adapter?.supportedPids?.count { it % 0x20 != 0 }?.takeIf { it > 0 }?.toString()
+                    LabSection.ADAPTER -> ui.benchmark?.let { "%.0f/s".format(it.validPerSecond) }
+                    LabSection.TOOLS -> null
+                }
+                if (badge != null) Text(badge, color = if (selected) Color.White else colors.secondaryText, fontSize = 15.sp)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (ui.labRunningAll) {
+            LinearProgressIndicator(
+                progress = { tested / viewModel.catalog.size.toFloat() }, color = colors.primary, trackColor = colors.outline,
+                modifier = Modifier.fillMaxWidth().height(6.dp),
+            )
+            Spacer(Modifier.height(8.dp))
+            CivicButton("Detener", onClick = viewModel::stopLab, icon = Icons.Outlined.Stop, outlined = true, modifier = Modifier.fillMaxWidth())
+        } else {
+            CivicButton("Probar todo", onClick = viewModel::probeAll, icon = Icons.Outlined.PlayArrow, enabled = canInteract, modifier = Modifier.fillMaxWidth())
+        }
+        Spacer(Modifier.height(8.dp))
+        CivicButton(
+            if (copied) "Reporte copiado" else "Copiar reporte",
+            onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())); copied = true },
+            icon = Icons.Outlined.ContentCopy, outlined = true, modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -197,31 +252,29 @@ private fun LabHeader(ui: HondaDataUiState, viewModel: HondaDataViewModel, realC
 private fun SummaryTile(label: String, value: String, valueColor: Color, modifier: Modifier) {
     val colors = CivicTheme.colors
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(colors.background.copy(alpha = 0.55f)).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(colors.background.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(label, color = colors.secondaryText, fontSize = 15.sp, maxLines = 1)
-        Text(value, color = valueColor, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 14.sp, maxLines = 1)
+        Text(value, color = valueColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 @Composable
-private fun SignalsSection(ui: HondaDataUiState, state: VehicleUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
+private fun SignalsSection(ui: HondaDataUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
     val colors = CivicTheme.colors
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Evidence.entries.forEach { EvidenceChip(it) }
+    CivicCard(Modifier.fillMaxWidth(), padding = 14.dp) {
+        Text("Cómo leer esta sección", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Cada consulta se prueba primero por 7E0 (11 bits, la que ya contestó tu Civic) y luego por DA0E (29 bits, la que documenta la comunidad). " +
+                "Un valor sólo se da por bueno cuando coincide con el tablero.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Evidence.entries.forEach { EvidenceChip(it) } }
     }
-    Text(
-        "Cada consulta se prueba primero por 7E0 (11 bits, la que ya contestó tu Civic) y luego por DA0E (29 bits, la que documenta la comunidad). " +
-            "Un valor sólo se da por bueno cuando coincide con el tablero.",
-        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
-    )
-    viewModel.catalog.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            pair.forEach { did ->
-                DidCard(did, ui.labResults[did.did], ui.labBusyDid == did.did, state, canInteract && ui.labBusyDid == null, viewModel, Modifier.weight(1f))
-            }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
+    viewModel.catalog.forEach { did ->
+        DidCard(did, ui.labResults[did.did], ui.labBusyDid == did.did, canInteract && ui.labBusyDid == null, viewModel)
     }
 }
 
@@ -241,82 +294,67 @@ private fun EvidenceChip(evidence: Evidence) {
     StatusPill(evidence.label.uppercase(), evidenceColor(evidence))
 }
 
+/** Tarjeta de una consulta Honda: encabezado, señales en mosaicos, estado y datos crudos. */
 @Composable
 private fun DidCard(
     did: HondaDid,
     probe: DidProbe?,
     busy: Boolean,
-    state: VehicleUiState,
     canInteract: Boolean,
     viewModel: HondaDataViewModel,
-    modifier: Modifier,
 ) {
     val colors = CivicTheme.colors
     val value = probe?.result as? EnhancedReadResult.Value
-    val accent = when {
+    val stripe = when {
         value != null -> colors.success
         probe?.result is EnhancedReadResult.Incomplete -> colors.warning
-        else -> null
+        else -> evidenceColor(did.evidence)
     }
-    CivicCard(modifier, accent = accent, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "22 ${did.hexId}", color = colors.text, fontSize = 17.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.cardElevated).padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(did.title, color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            EvidenceChip(if (value != null && did.evidence != Evidence.EXPERIMENTAL) Evidence.OBSERVED else did.evidence)
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(did.description, color = colors.secondaryText, fontSize = 15.sp, maxLines = 3)
-        if (did.signals.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            did.signals.forEach { sig ->
-                val decoded = value?.data?.let { sig.decode(it) }
-                val text = decoded?.let { formatSignal(it, sig.decimals) } ?: UnitFormatter.NOT_AVAILABLE
-                val doubtful = decoded != null && !sig.isPlausible(decoded)
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(sig.label, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(
-                        text, color = when {
-                            decoded == null -> colors.secondaryText
-                            doubtful -> colors.warning
-                            else -> colors.text
-                        },
-                        fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                    )
-                    if (decoded != null && sig.unit.isNotEmpty()) {
-                        Spacer(Modifier.width(4.dp))
-                        Text(sig.unit, color = colors.secondaryText, fontSize = 15.sp)
-                    }
-                    if (doubtful) {
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Outlined.WarningAmber, "Valor fuera de rango", tint = colors.warning, modifier = Modifier.size(18.dp))
+    Row(
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(CardShape).background(colors.card)
+            .border(1.dp, if (value != null) colors.success.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.6f), CardShape),
+    ) {
+        // Franja de color: de un vistazo, qué tan confirmada está la consulta.
+        Box(Modifier.width(6.dp).fillMaxHeight().background(stripe))
+        Column(Modifier.weight(1f).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "22 ${did.hexId}", color = colors.text, fontSize = 17.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(colors.cardElevated).padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(did.title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                EvidenceChip(if (value != null && did.evidence != Evidence.EXPERIMENTAL) Evidence.OBSERVED else did.evidence)
+                Spacer(Modifier.width(10.dp))
+                CivicButton(
+                    when {
+                        busy -> "…"
+                        probe == null -> "Consultar"
+                        else -> "Repetir"
+                    },
+                    onClick = { viewModel.probeDid(did) }, icon = Icons.Outlined.Sync, enabled = canInteract, outlined = probe != null,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(did.description, color = colors.secondaryText, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (did.signals.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                did.signals.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { sig -> SignalTile(sig, value?.data, Modifier.weight(1f)) }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-        }
-        Spacer(Modifier.height(8.dp))
-        val hex = when (val r = probe?.result) {
-            is EnhancedReadResult.Value -> r.hex
-            is EnhancedReadResult.Incomplete -> r.hex
-            else -> null
-        }
-        if (hex != null) {
-            Text(
-                hex, color = colors.secondaryText, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(8.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     when {
                         busy -> "Consultando…"
                         probe == null -> "Rutas: " + did.routes.joinToString(" → ") { it.shortLabel }
-                        probe.route != null -> "Respondió por ${probe.route.shortLabel}"
+                        probe.route != null -> "✓ Respondió por ${probe.route.shortLabel} · ${TimeFormat.timeWithSeconds(probe.atMs)}"
                         else -> probe.attempts.joinToString(" · ") { (r, res) -> r.shortLabel + ": " + shortDescribe(res) }
                     },
                     color = when {
@@ -324,11 +362,53 @@ private fun DidCard(
                         probe?.result is EnhancedReadResult.Incomplete -> colors.warning
                         else -> colors.secondaryText
                     },
-                    fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                probe?.let { Text("Leído a las ${TimeFormat.timeWithSeconds(it.atMs)}", fontSize = 13.sp, color = colors.secondaryText) }
             }
-            CivicButton(if (probe == null) "Consultar" else "Repetir", onClick = { viewModel.probeDid(did) }, icon = Icons.Outlined.Sync, enabled = canInteract, outlined = probe != null)
+            val hex = when (val r = probe?.result) {
+                is EnhancedReadResult.Value -> r.hex
+                is EnhancedReadResult.Incomplete -> r.hex
+                else -> null
+            }
+            if (hex != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    hex, color = colors.secondaryText, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(colors.background).padding(8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Mosaico de una señal: nombre arriba, valor grande abajo (N/D si no hay dato). */
+@Composable
+private fun SignalTile(sig: BitSignal, data: IntArray?, modifier: Modifier) {
+    val colors = CivicTheme.colors
+    val decoded = data?.let { sig.decode(it) }
+    val doubtful = decoded != null && !sig.isPlausible(decoded)
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).background(colors.cardElevated).padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(sig.label, color = colors.secondaryText, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, minLines = 2)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                decoded?.let { formatSignal(it, sig.decimals) } ?: UnitFormatter.NOT_AVAILABLE,
+                color = when {
+                    decoded == null -> colors.secondaryText
+                    doubtful -> colors.warning
+                    else -> colors.text
+                },
+                fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+            if (decoded != null && sig.unit.isNotEmpty()) {
+                Spacer(Modifier.width(4.dp))
+                Text(sig.unit, color = colors.secondaryText, fontSize = 14.sp, modifier = Modifier.padding(bottom = 3.dp))
+            }
+            if (doubtful) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.WarningAmber, "Valor fuera de rango", tint = colors.warning, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }
@@ -389,20 +469,21 @@ private fun PidsSection(ui: HondaDataUiState, realConnected: Boolean) {
 @Composable
 private fun AdapterSection(ui: HondaDataUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
     val colors = CivicTheme.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        CivicCard(Modifier.weight(1f)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Tu escáner")
             Spacer(Modifier.height(8.dp))
-            MetricTile("Versión que reporta", ui.adapter?.version ?: UnitFormatter.NOT_AVAILABLE, icon = Icons.Outlined.Memory)
-            Spacer(Modifier.height(10.dp))
-            MetricTile("Protocolo con el auto", ui.adapter?.protocol ?: UnitFormatter.NOT_AVAILABLE, icon = Icons.Outlined.Cable)
+            Row(Modifier.fillMaxWidth()) {
+                MetricTile("Versión que reporta", ui.adapter?.version ?: UnitFormatter.NOT_AVAILABLE, Modifier.weight(1f), icon = Icons.Outlined.Memory)
+                MetricTile("Protocolo con el auto", ui.adapter?.protocol ?: UnitFormatter.NOT_AVAILABLE, Modifier.weight(1.4f), icon = Icons.Outlined.Cable)
+            }
             Spacer(Modifier.height(10.dp))
             Text(
                 "La versión es lo que dice el chip; los clones baratos a veces dicen v1.5 aunque sean otra cosa. Lo que importa es la prueba de velocidad.",
                 style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
             )
         }
-        CivicCard(Modifier.weight(1.4f)) {
+        CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Prueba de velocidad") {
                 val running = ui.benchmarkProgress != null
                 if (running) CivicButton("Detener", onClick = viewModel::stopBenchmark, icon = Icons.Outlined.Stop, outlined = true)
