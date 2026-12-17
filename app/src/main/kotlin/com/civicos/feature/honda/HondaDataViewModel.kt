@@ -3,7 +3,12 @@ package com.civicos.feature.honda
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.data.VehicleRepository
+import com.civicos.vehicle.obd.BenchmarkResult
+import com.civicos.vehicle.obd.EcuRoute
 import com.civicos.vehicle.obd.EcuTarget
+import com.civicos.vehicle.obd.HondaDid
+import com.civicos.vehicle.obd.HondaSignalCatalog
+import com.civicos.vehicle.obd.SaePidNames
 import com.civicos.vehicle.obd.EnhancedPid
 import com.civicos.vehicle.obd.EnhancedReadResult
 import com.civicos.vehicle.obd.HondaEnhancedCatalog
@@ -20,6 +25,28 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ProbeResult(val result: EnhancedReadResult, val atMs: Long)
+
+/** Resultado de consultar un identificador Honda del catálogo por sus rutas. */
+data class DidProbe(
+    /** Ruta que respondió con datos (null si ninguna). */
+    val route: EcuRoute?,
+    val result: EnhancedReadResult,
+    val attempts: List<Pair<EcuRoute, EnhancedReadResult>>,
+    val atMs: Long,
+)
+
+data class AdapterInfo(
+    val version: String?,
+    val protocol: String?,
+    val supportedPids: List<Int>,
+)
+
+enum class LabSection(val label: String) {
+    SIGNALS("Señales Honda"),
+    PIDS("PIDs de tu auto"),
+    ADAPTER("Adaptador"),
+    TOOLS("Herramientas"),
+}
 
 data class ScanHit(val did: Int, val result: EnhancedReadResult)
 
@@ -39,6 +66,15 @@ data class HondaDataUiState(
     val leverWatching: Boolean = false,
     val leverLatest: Map<Int, EnhancedReadResult> = emptyMap(),
     val leverSamples: Map<LeverPosition, Map<Int, IntArray>> = emptyMap(),
+    val section: LabSection = LabSection.SIGNALS,
+    val labResults: Map<Int, DidProbe> = emptyMap(),
+    /** Identificador que se está consultando ahora (null si nada). */
+    val labBusyDid: Int? = null,
+    val labRunningAll: Boolean = false,
+    val adapter: AdapterInfo? = null,
+    val benchmarkProgress: Float? = null,
+    val benchmark: BenchmarkResult? = null,
+    val benchmarkMessage: String? = null,
 ) {
     /** Identificadores a vigilar: los que respondieron en el escaneo, o los que ya respondió este Civic. */
     val leverDids: List<Int>
@@ -63,6 +99,135 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
 
     private val liveJobs = mutableMapOf<String, Job>()
     private var scanJob: Job? = null
+
+    val catalog: List<HondaDid> = HondaSignalCatalog.all
+
+    /** Ruta del motor que ya respondió; se prueba primero en las siguientes consultas. */
+    private var preferredPcmRoute: EcuRoute? = null
+    private var labJob: Job? = null
+    private var benchmarkJob: Job? = null
+
+    fun setSection(section: LabSection) {
+        _state.update { it.copy(section = section) }
+        if (section == LabSection.PIDS || section == LabSection.ADAPTER) refreshAdapterInfo()
+    }
+
+    fun refreshAdapterInfo() {
+        val source = repository.obdSource.value
+        _state.update {
+            it.copy(
+                adapter = source?.let { s ->
+                    AdapterInfo(s.adapterVersion, s.protocol?.label, s.supportedPids.value.sorted())
+                },
+            )
+        }
+    }
+
+    private fun orderedRoutes(did: HondaDid): List<EcuRoute> {
+        val preferred = preferredPcmRoute
+        return if (preferred != null && preferred in did.routes) listOf(preferred) + (did.routes - preferred) else did.routes
+    }
+
+    private suspend fun probe(did: HondaDid): DidProbe {
+        val attempts = mutableListOf<Pair<EcuRoute, EnhancedReadResult>>()
+        _state.update { it.copy(labBusyDid = did.did) }
+        for (route in orderedRoutes(did)) {
+            val source = repository.obdSource.value
+            val result = source?.readOnRoute(route, did.did)
+                ?: EnhancedReadResult.Failure("Disponible sólo con el adaptador OBD2 real")
+            attempts += route to result
+            if (result is EnhancedReadResult.Value) {
+                if (route == EcuRoute.PCM_11 || route == EcuRoute.PCM_29) preferredPcmRoute = route
+                break
+            }
+            if (result is EnhancedReadResult.Failure && source == null) break
+            delay(LAB_PAUSE_MS)
+        }
+        val best = attempts.firstOrNull { it.second is EnhancedReadResult.Value }
+            ?: attempts.firstOrNull { it.second is EnhancedReadResult.Incomplete }
+            ?: attempts.firstOrNull { it.second is EnhancedReadResult.Negative }
+            ?: attempts.last()
+        val probe = DidProbe(best.first.takeIf { best.second is EnhancedReadResult.Value }, best.second, attempts, System.currentTimeMillis())
+        _state.update { it.copy(labResults = it.labResults + (did.did to probe), labBusyDid = null) }
+        return probe
+    }
+
+    fun probeDid(did: HondaDid) {
+        if (labJob?.isActive == true) return
+        labJob = viewModelScope.launch { probe(did) }
+    }
+
+    /** Consulta todo el catálogo, uno por uno y con pausas, en el orden recomendado. */
+    fun probeAll() {
+        if (labJob?.isActive == true) return
+        labJob = viewModelScope.launch {
+            _state.update { it.copy(labRunningAll = true) }
+            try {
+                for (did in catalog) {
+                    probe(did)
+                    delay(LAB_PAUSE_MS)
+                }
+            } finally {
+                _state.update { it.copy(labRunningAll = false, labBusyDid = null) }
+            }
+        }
+    }
+
+    fun stopLab() {
+        labJob?.cancel()
+        _state.update { it.copy(labRunningAll = false, labBusyDid = null) }
+    }
+
+    /** Prueba de velocidad: RPM y velocidad seguidas durante 20 s, con el sondeo normal en pausa. */
+    fun runBenchmark() {
+        if (benchmarkJob?.isActive == true) return
+        benchmarkJob = viewModelScope.launch {
+            val source = repository.obdSource.value
+            if (source == null) {
+                _state.update { it.copy(benchmarkMessage = "Disponible sólo con el adaptador OBD2 real") }
+                return@launch
+            }
+            _state.update { it.copy(benchmarkProgress = 0f, benchmarkMessage = null) }
+            try {
+                val result = source.benchmark(listOf("010C", "010D"), BENCHMARK_MS) { p -> _state.update { it.copy(benchmarkProgress = p) } }
+                _state.update {
+                    it.copy(benchmark = result, benchmarkMessage = if (result == null) "Sin conexión con el adaptador" else null)
+                }
+            } finally {
+                _state.update { it.copy(benchmarkProgress = null) }
+            }
+        }
+    }
+
+    fun stopBenchmark() {
+        benchmarkJob?.cancel()
+        _state.update { it.copy(benchmarkProgress = null, benchmarkMessage = "Prueba detenida") }
+    }
+
+    /** Texto con todo lo encontrado, para copiarlo y compartirlo. */
+    fun buildReport(): String = buildString {
+        val s = _state.value
+        appendLine("CIVIC OS · Laboratorio Honda · ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm").format(java.util.Date())}")
+        s.adapter?.let { a ->
+            appendLine("Adaptador: ${a.version ?: "N/D"} · Protocolo: ${a.protocol ?: "N/D"}")
+            appendLine("PIDs 01 soportados (${a.supportedPids.size}): " + a.supportedPids.joinToString(" ") { SaePidNames.hex(it) })
+        }
+        s.benchmark?.let { b ->
+            appendLine(
+                "Velocidad: ${"%.1f".format(b.validPerSecond)} resp/s · p50 ${b.latencyP50Ms ?: "-"} ms · p95 ${b.latencyP95Ms ?: "-"} ms · " +
+                    "errores ${b.errors} · sin datos ${b.noData} · tiempo agotado ${b.timeouts} de ${b.requests}",
+            )
+        }
+        for (did in catalog) {
+            val p = s.labResults[did.did] ?: continue
+            appendLine("22 ${did.hexId} [${did.title}]")
+            p.attempts.forEach { (route, r) -> appendLine("  ${route.shortLabel}: ${describeResult(r)}") }
+            val data = (p.result as? EnhancedReadResult.Value)?.data
+            if (data != null) did.signals.forEach { sig ->
+                appendLine("  ${sig.label}: ${sig.decode(data)?.let { "%.${sig.decimals}f".format(it) } ?: "N/D"} ${sig.unit}")
+            }
+        }
+    }
 
     fun setTarget(target: EcuTarget) = _state.update { it.copy(target = target, results = emptyMap()) }
 
@@ -179,10 +344,23 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         liveJobs.values.forEach { it.cancel() }
         scanJob?.cancel()
         leverJob?.cancel()
+        labJob?.cancel()
+        benchmarkJob?.cancel()
     }
 
     companion object {
         private const val LIVE_INTERVAL_MS = 2_000L
         private const val LEVER_INTERVAL_MS = 1_000L
+        private const val LAB_PAUSE_MS = 300L
+        private const val BENCHMARK_MS = 20_000L
     }
+}
+
+fun describeResult(result: EnhancedReadResult?): String = when (result) {
+    null -> "Sin consultar"
+    is EnhancedReadResult.Value -> "Responde: ${result.hex}"
+    is EnhancedReadResult.Incomplete -> "Incompleta: ${result.received} de ${result.expected} bytes (${result.hex})"
+    is EnhancedReadResult.Negative -> result.description
+    EnhancedReadResult.NoResponse -> "Sin respuesta"
+    is EnhancedReadResult.Failure -> result.message
 }

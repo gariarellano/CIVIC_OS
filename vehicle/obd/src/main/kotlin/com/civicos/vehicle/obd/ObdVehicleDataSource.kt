@@ -58,6 +58,14 @@ class ObdVehicleDataSource(
     private val _supportedPids = MutableStateFlow<Set<Int>>(emptySet())
     val supportedPids: StateFlow<Set<Int>> = _supportedPids.asStateFlow()
 
+    /** Pausa el sondeo normal (prueba de velocidad del adaptador). */
+    @Volatile var pollingPaused: Boolean = false
+
+    /** Versión que reporta el adaptador al reiniciarlo (ATZ). */
+    val adapterVersion: String? get() = connection?.adapterVersion
+    /** Protocolo detectado con el vehículo. */
+    val protocol: Elm327Protocol? get() = connection?.protocol
+
     private var job: Job? = null
     @Volatile private var connection: Elm327Connection? = null
 
@@ -135,6 +143,10 @@ class ObdVehicleDataSource(
         var consecutiveFailures = 0
         val supported = _supportedPids.value
         while (true) {
+            if (pollingPaused) {
+                delay(100)
+                continue
+            }
             val pids = buildList {
                 addAll(fastPids.filter { it.pidNumber in supported })
                 if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
@@ -217,6 +229,60 @@ class ObdVehicleDataSource(
             conn.executeWithHeader(header, command, ENHANCED_TIMEOUT_MS)
         }
         return EnhancedResponseParser.parse(response, did)
+    }
+
+    /** Lee un identificador Honda por una ruta concreta (11 o 29 bits). */
+    suspend fun readOnRoute(route: EcuRoute, did: Int): EnhancedReadResult {
+        val conn = connection
+        if (conn == null || !_connectionState.value.isConnected) {
+            return EnhancedReadResult.Failure("Sin conexión con el adaptador OBD2")
+        }
+        val protocol = conn.protocol
+        if (protocol != Elm327Protocol.ISO_15765_4_CAN_11_500 && protocol != Elm327Protocol.ISO_15765_4_CAN_29_500) {
+            return EnhancedReadResult.Failure("Las consultas Honda necesitan CAN a 500 kbps")
+        }
+        if (route == EcuRoute.PCM_11 && protocol != Elm327Protocol.ISO_15765_4_CAN_11_500) {
+            return EnhancedReadResult.Failure("La ruta 7E0 necesita CAN de 11 bits")
+        }
+        val command = "22" + did.toString(16).uppercase().padStart(4, '0')
+        return EnhancedResponseParser.parse(conn.executeOnRoute(route, command, ENHANCED_TIMEOUT_MS), did)
+    }
+
+    /**
+     * Prueba de velocidad: pide [pids] (modo 01) uno tras otro durante
+     * [durationMs], con el sondeo normal en pausa. Sólo lectura y sólo con el
+     * auto detenido (lo controla la pantalla).
+     */
+    suspend fun benchmark(pids: List<String>, durationMs: Long, onProgress: (Float) -> Unit = {}): BenchmarkResult? {
+        val conn = connection ?: return null
+        if (!_connectionState.value.isConnected) return null
+        pollingPaused = true
+        try {
+            delay(300)
+            val latencies = mutableListOf<Long>()
+            var requests = 0
+            var noData = 0
+            var errors = 0
+            var timeouts = 0
+            val start = clock()
+            var i = 0
+            while (clock() - start < durationMs) {
+                val pid = pids[i++ % pids.size]
+                val t0 = clock()
+                val r = conn.execute(pid, 1_000L)
+                requests++
+                when (r) {
+                    is Elm327Response.Data -> latencies += clock() - t0
+                    Elm327Response.NoData -> noData++
+                    is Elm327Response.Error -> errors++
+                    is Elm327Response.Timeout -> timeouts++
+                }
+                onProgress(((clock() - start).toFloat() / durationMs).coerceIn(0f, 1f))
+            }
+            return BenchmarkResult.from(clock() - start, latencies, requests, noData, errors, timeouts)
+        } finally {
+            pollingPaused = false
+        }
     }
 
     override suspend fun readFreezeFrame(): FreezeFrameResult {

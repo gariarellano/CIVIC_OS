@@ -59,6 +59,35 @@ class Elm327Connection(
     }
 
     /**
+     * Envía [command] por una [route] Honda. En 11 bits sólo cambia el
+     * encabezado. En 29 bits cambia el adaptador a ISO 15765-4 29 bits, fija
+     * encabezado y filtro de respuesta, y al terminar regresa al protocolo y
+     * encabezado normales. Todo dentro de una sola reserva de la cola.
+     */
+    suspend fun executeOnRoute(route: EcuRoute, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
+        if (!route.is29Bit) {
+            return if (route.header == FUNCTIONAL_HEADER) execute(command, timeoutMs) else executeWithHeader(route.header, command, timeoutMs)
+        }
+        val normalized = command.trim().uppercase()
+        val setup = route.setupCommands
+        val restoreProtocol = "ATSP" + (protocol?.code ?: '0')
+        (setup + normalized + listOf("ATCRA", restoreProtocol, "ATSH$FUNCTIONAL_HEADER")).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        return queue.withLock {
+            try {
+                for (c in setup) {
+                    val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
+                    if (r !is Elm327Response.Data) return@withLock r
+                }
+                executeLocked(normalized, timeoutMs)
+            } finally {
+                executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
+                executeLocked(restoreProtocol, DEFAULT_TIMEOUT_MS)
+                executeLocked("ATSH$FUNCTIONAL_HEADER", DEFAULT_TIMEOUT_MS)
+            }
+        }
+    }
+
+    /**
      * Borra los códigos de falla y apaga la luz Check Engine (modo 04).
      * Es el único comando que no es de lectura y sólo se envía con la
      * confirmación explícita del usuario. También reinicia los monitores de
@@ -133,11 +162,11 @@ class Elm327Connection(
         return protocol
     }
 
-    /** Consulta 0100/0120/0140 encadenadas y devuelve los PIDs soportados por el vehículo. */
+    /** Consulta 0100, 0120... hasta 01C0 encadenadas y devuelve los PIDs soportados por el vehículo. */
     suspend fun detectSupportedPids(): Set<Int> {
         val supported = mutableSetOf<Int>()
         var base = 0x00
-        while (base <= 0x40) {
+        while (base <= 0xC0) {
             val command = "01" + base.toString(16).uppercase().padStart(2, '0')
             val pids = Elm327ResponseParser.parseSupportedPids(execute(command), base)
             supported += pids

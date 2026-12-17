@@ -52,9 +52,9 @@ fun CivicCard(
     val colors = CivicTheme.colors
     Column(
         modifier = modifier
-            // Tarjeta HUD: marco de neón rojo (o del color de alerta) con resplandor suave.
-            .neonFrame(accent ?: colors.primary, corner = 18.dp, glow = if (accent != null) 1f else 0.55f)
             .clip(CardShape)
+            .background(colors.card)
+            .border(1.dp, accent?.copy(alpha = 0.6f) ?: colors.outline.copy(alpha = 0.6f), CardShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,

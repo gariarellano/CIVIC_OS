@@ -1,5 +1,13 @@
 package com.civicos.feature.shell
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.ui.graphics.vector.ImageVector
 
 object Routes {
     const val HOME = "home"
@@ -23,6 +31,29 @@ enum class VehicleTab(val label: String) {
     TRIPS("Consumo y viajes"),
     HONDA("Datos Honda"),
     PERFORMANCE("0 a 100"),
+}
+
+/** Menú lateral persistente (íconos grandes para usarse manejando). */
+enum class RailDestination(val label: String, val icon: ImageVector, val route: String?) {
+    HOME("Inicio", Icons.Outlined.Home, Routes.HOME),
+    VEHICLE("Vehículo", Icons.Outlined.DirectionsCar, Routes.vehicle(VehicleTab.DIAGNOSTICS)),
+    /** Abre la app de navegación elegida (Maps/Waze); no tiene pantalla propia. */
+    NAVIGATION("Navegación", Icons.Outlined.Navigation, null),
+    MUSIC("Música", Icons.Outlined.LibraryMusic, Routes.MEDIA),
+    APPS("Apps", Icons.Outlined.Apps, Routes.APPS),
+    SETTINGS("Ajustes", Icons.Outlined.Settings, Routes.SETTINGS),
+    ;
+
+    companion object {
+        fun forRoute(route: String?): RailDestination = when {
+            route == null || route == Routes.HOME -> HOME
+            route.startsWith(Routes.VEHICLE) -> VEHICLE
+            route == Routes.MEDIA -> MUSIC
+            route == Routes.APPS || route == Routes.PENDING -> APPS
+            route == Routes.SETTINGS || route == Routes.OBD || route == Routes.DEVELOPER -> SETTINGS
+            else -> HOME
+        }
+    }
 }
 
 /** Módulos que todavía no están implementados y se muestran como pendientes. */

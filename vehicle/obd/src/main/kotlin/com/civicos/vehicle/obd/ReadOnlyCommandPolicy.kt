@@ -22,6 +22,9 @@ object ReadOnlyCommandPolicy {
         Regex("^ATST[0-9A-F]{2}$"), Regex("^ATD$"), Regex("^ATPC$"),
         // Encabezado CAN 11 bits: sólo la dirección funcional (7DF) o las físicas de diagnóstico (7E0-7E7).
         Regex("^ATSH(7DF|7E[0-7])$"),
+        // CAN 29 bits Honda: prioridad 18, encabezado DA [ECU] F1 y filtro de respuesta 18 DA F1 [ECU].
+        // Sólo motor (0E) y transmisión (1D). ATCRA sin argumento quita el filtro.
+        Regex("^ATCP18$"), Regex("^ATSH(DA0EF1|DA1DF1)$"), Regex("^ATCRA(18DAF10E|18DAF11D)?$"),
     )
 
     /**
