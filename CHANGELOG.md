@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.9.0] — 2026-12-17
+### Cambiado
+- Se regresó a la interfaz de la v0.7 (barra lateral, gasolina con ola, velocímetro y RPM redondos con la
+  foto de tu Civic), que es la que más te gustó. El estilo HUD de la v0.8 se quitó.
+### Añadido
+- Laboratorio Honda (Vehículo → Datos Honda), en dos paneles: a la izquierda el estado del escáner, el
+  resumen (probadas, responden, señales), las secciones y los botones Probar y Reporte; a la derecha el
+  contenido de cada sección.
+- Señales Honda: 15 consultas del motor y la transmisión (odómetro interno, tiempo desde el arranque,
+  alternador, mezcla aire/gasolina, golpeteo, fallas de encendido por cilindro, marcha y más), cada una con
+  su nivel de evidencia: "Responde en tu Civic", "Documentado 2012–2013", "Sin descifrar" o "Experimental".
+  Ningún valor se da por bueno hasta que coincida con el tablero.
+- Rutas Honda de 11 bits (7E0) y de 29 bits (DA0E motor, DA1D transmisión experimental). Después de cada
+  consulta de 29 bits el escáner se regresa a su configuración normal.
+- PIDs de tu auto: inventario de los PIDs estándar que reporta tu Civic, con su nombre.
+- Adaptador: versión y protocolo que reporta el escáner y prueba de velocidad de 20 s (lecturas por
+  segundo, respuesta típica y lenta, fallas).
+- Reporte copiable con todos los resultados para compartirlo.
+- Definiciones adaptadas de OBDb Honda-Civic (licencia CC BY-SA 4.0), con crédito en la pantalla.
+### Seguridad
+- Todo sigue siendo sólo lectura: la lista de comandos permitidos sólo agrega los de cambio de ruta
+  (ATCP18, ATSHDA0EF1/DA1DF1, ATCRA). Las consultas se detienen solas si el auto se mueve.
+
 ## [0.8.0] — 2026-12-15
 ### Cambiado
 - Lavado de cara completo con estilo HUD negro y rojo neón: fondo con halo rojo y rejilla, tarjetas con

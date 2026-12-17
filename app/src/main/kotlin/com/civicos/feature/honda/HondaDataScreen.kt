@@ -3,6 +3,8 @@ package com.civicos.feature.honda
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.Cable
@@ -158,20 +160,23 @@ private fun LabSidebar(
             .background(Brush.verticalGradient(listOf(colors.primary.copy(alpha = 0.20f), colors.card, colors.card)))
             .border(1.dp, colors.primary.copy(alpha = 0.40f), CardShape)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.18f)),
+                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Science, null, tint = colors.primary, modifier = Modifier.size(30.dp)) }
+            ) { Icon(Icons.Outlined.Science, null, tint = colors.primary, modifier = Modifier.size(26.dp)) }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Laboratorio Honda", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text("Civic 2013 · R18Z1 · AT 5 vel.", color = colors.secondaryText, fontSize = 15.sp, maxLines = 1)
+                Text("Laboratorio Honda", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    "Civic 2013 · R18Z1 · ruta " + (pcmRoute?.shortLabel ?: "por detectar"),
+                    color = if (pcmRoute != null) colors.accent else colors.secondaryText, fontSize = 15.sp, maxLines = 1,
+                )
             }
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         val (statusText, statusColor) = when {
             !realConnected -> "Sin escáner: conecta el OBD2" to colors.warning
             moving -> "En movimiento: consultas en pausa" to colors.warning
@@ -185,24 +190,20 @@ private fun LabSidebar(
             Spacer(Modifier.width(8.dp))
             Text(statusText, color = statusColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryTile("Probadas", "$tested/${viewModel.catalog.size}", colors.text, Modifier.weight(1f))
             SummaryTile("Responden", "$responded", if (responded > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SummaryTile("Señales", "$decodedSignals", if (decodedSignals > 0) colors.success else colors.secondaryText, Modifier.weight(1f))
-            SummaryTile("Ruta motor", pcmRoute?.shortLabel ?: "—", if (pcmRoute != null) colors.accent else colors.secondaryText, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         LabSection.entries.forEach { section ->
             val selected = section == ui.section
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (selected) colors.primary else Color.Transparent)
                     .clickable { viewModel.setSection(section) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -228,23 +229,26 @@ private fun LabSidebar(
                 if (badge != null) Text(badge, color = if (selected) Color.White else colors.secondaryText, fontSize = 15.sp)
             }
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         if (ui.labRunningAll) {
             LinearProgressIndicator(
                 progress = { tested / viewModel.catalog.size.toFloat() }, color = colors.primary, trackColor = colors.outline,
                 modifier = Modifier.fillMaxWidth().height(6.dp),
             )
             Spacer(Modifier.height(8.dp))
-            CivicButton("Detener", onClick = viewModel::stopLab, icon = Icons.Outlined.Stop, outlined = true, modifier = Modifier.fillMaxWidth())
-        } else {
-            CivicButton("Probar todo", onClick = viewModel::probeAll, icon = Icons.Outlined.PlayArrow, enabled = canInteract, modifier = Modifier.fillMaxWidth())
         }
-        Spacer(Modifier.height(8.dp))
-        CivicButton(
-            if (copied) "Reporte copiado" else "Copiar reporte",
-            onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())); copied = true },
-            icon = Icons.Outlined.ContentCopy, outlined = true, modifier = Modifier.fillMaxWidth(),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (ui.labRunningAll) {
+                CivicButton("Detener", onClick = viewModel::stopLab, icon = Icons.Outlined.Stop, outlined = true, modifier = Modifier.weight(1f))
+            } else {
+                CivicButton("Probar", onClick = viewModel::probeAll, icon = Icons.Outlined.PlayArrow, enabled = canInteract, modifier = Modifier.weight(1f))
+            }
+            CivicButton(
+                if (copied) "Copiado" else "Reporte",
+                onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())); copied = true },
+                icon = Icons.Outlined.ContentCopy, outlined = true, modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -252,13 +256,14 @@ private fun LabSidebar(
 private fun SummaryTile(label: String, value: String, valueColor: Color, modifier: Modifier) {
     val colors = CivicTheme.colors
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(colors.background.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(colors.background.copy(alpha = 0.6f)).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Text(label, color = colors.secondaryText, fontSize = 14.sp, maxLines = 1)
-        Text(value, color = valueColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1)
+        Text(value, color = valueColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SignalsSection(ui: HondaDataUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
     val colors = CivicTheme.colors
@@ -271,7 +276,9 @@ private fun SignalsSection(ui: HondaDataUiState, canInteract: Boolean, viewModel
             style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Evidence.entries.forEach { EvidenceChip(it) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Evidence.entries.forEach { EvidenceChip(it) }
+        }
     }
     viewModel.catalog.forEach { did ->
         DidCard(did, ui.labResults[did.did], ui.labBusyDid == did.did, canInteract && ui.labBusyDid == null, viewModel)
@@ -325,8 +332,9 @@ private fun DidCard(
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(did.title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    EvidenceChip(if (value != null && did.evidence != Evidence.EXPERIMENTAL) Evidence.OBSERVED else did.evidence)
                 }
-                EvidenceChip(if (value != null && did.evidence != Evidence.EXPERIMENTAL) Evidence.OBSERVED else did.evidence)
                 Spacer(Modifier.width(10.dp))
                 CivicButton(
                     when {
