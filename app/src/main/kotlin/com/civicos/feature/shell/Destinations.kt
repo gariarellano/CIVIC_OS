@@ -31,6 +31,7 @@ enum class VehicleTab(val label: String) {
     TRIPS("Consumo y viajes"),
     HONDA("Datos Honda"),
     PERFORMANCE("0 a 100"),
+    SPORT("Deportivo"),
 }
 
 /** Menú lateral persistente (íconos grandes para usarse manejando). */

@@ -34,6 +34,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var preferences: UserPreferencesRepository
+    @Inject lateinit var sportMode: com.civicos.sport.SportModeController
 
     private var stoppedWithScreenOff = false
 
@@ -55,6 +56,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sportMode.start()
         handleUsbAttached(intent)
         enableEdgeToEdge()
         // Pantalla completa inmersiva: el estéreo no necesita barras del sistema visibles.

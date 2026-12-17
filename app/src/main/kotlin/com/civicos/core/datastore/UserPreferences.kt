@@ -29,11 +29,21 @@ data class UserPreferences(
     val tankLiters: Double = 47.0,
     /** Abrir Civic OS cuando el estéreo termina de encender. */
     val autostartOnBoot: Boolean = true,
+    /** Modo Deportivo: sonido de turbo simulado (apagado de fábrica). */
+    val sportSoundEnabled: Boolean = false,
+    /** Volumen del turbo, 0..1. */
+    val sportVolume: Double = 0.6,
+    /** Presión máxima del turbo simulado, en psi. */
+    val sportMaxBoostPsi: Double = 9.0,
+    /** Sonidos propios elegidos por el usuario (content://), o null para el sintetizado. */
+    val sportWhistleUri: String? = null,
+    val sportBlowOffUri: String? = null,
 ) {
     companion object {
         val POLL_OPTIONS_MS = listOf(250L, 500L, 1000L)
         val LOW_VOLTAGE_OPTIONS = listOf(11.8, 12.0, 12.2)
         val TANK_OPTIONS = listOf(40.0, 45.0, 47.0, 50.0)
+        val BOOST_OPTIONS = listOf(6.0, 9.0, 14.0)
         val DEFAULT = UserPreferences()
 
         fun speedUnitOf(name: String?) = SpeedUnit.entries.firstOrNull { it.name == name } ?: SpeedUnit.KMH

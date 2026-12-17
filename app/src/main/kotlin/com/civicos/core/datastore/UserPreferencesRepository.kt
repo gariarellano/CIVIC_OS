@@ -40,6 +40,11 @@ class UserPreferencesRepository @Inject constructor(
         val animations = booleanPreferencesKey("animations_enabled")
         val tankLiters = doublePreferencesKey("tank_liters")
         val autostart = booleanPreferencesKey("autostart_on_boot")
+        val sportSound = booleanPreferencesKey("sport_sound_enabled")
+        val sportVolume = doublePreferencesKey("sport_volume")
+        val sportBoost = doublePreferencesKey("sport_max_boost_psi")
+        val sportWhistle = stringPreferencesKey("sport_whistle_uri")
+        val sportBlowOff = stringPreferencesKey("sport_blowoff_uri")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -63,6 +68,11 @@ class UserPreferencesRepository @Inject constructor(
                 animationsEnabled = p[Keys.animations] ?: true,
                 tankLiters = p[Keys.tankLiters] ?: UserPreferences.DEFAULT.tankLiters,
                 autostartOnBoot = p[Keys.autostart] ?: UserPreferences.DEFAULT.autostartOnBoot,
+                sportSoundEnabled = p[Keys.sportSound] ?: false,
+                sportVolume = p[Keys.sportVolume] ?: UserPreferences.DEFAULT.sportVolume,
+                sportMaxBoostPsi = p[Keys.sportBoost] ?: UserPreferences.DEFAULT.sportMaxBoostPsi,
+                sportWhistleUri = p[Keys.sportWhistle],
+                sportBlowOffUri = p[Keys.sportBlowOff],
             )
         }
 
@@ -78,6 +88,13 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setAnimationsEnabled(enabled: Boolean) = dataStore.edit { it[Keys.animations] = enabled }
     suspend fun setTankLiters(liters: Double) = dataStore.edit { it[Keys.tankLiters] = liters }
     suspend fun setAutostartOnBoot(enabled: Boolean) = dataStore.edit { it[Keys.autostart] = enabled }
+    suspend fun setSportSoundEnabled(enabled: Boolean) = dataStore.edit { it[Keys.sportSound] = enabled }
+    suspend fun setSportVolume(volume: Double) = dataStore.edit { it[Keys.sportVolume] = volume.coerceIn(0.0, 1.0) }
+    suspend fun setSportMaxBoostPsi(psi: Double) = dataStore.edit { it[Keys.sportBoost] = psi }
+    suspend fun setSportSound(whistle: Boolean, uri: String?) = dataStore.edit {
+        val key = if (whistle) Keys.sportWhistle else Keys.sportBlowOff
+        if (uri == null) it.remove(key) else it[key] = uri
+    }
 
     suspend fun setObdAdapter(address: String, name: String?) = dataStore.edit {
         it[Keys.obdAddress] = address

@@ -46,6 +46,7 @@ tap "Datos Honda"; shot 04-laboratorio-honda
 tap "PIDs de tu auto"; shot 05-lab-pids
 tap "Adaptador"; shot 06-lab-adaptador
 tap "Herramientas"; shot 07-lab-herramientas
+tap "Deportivo"; sleep 2; shot 12-deportivo
 tap "Ajustes"; shot 08-ajustes
 tap "Apps"; shot 09-apps
 tap "Música"; shot 10-musica

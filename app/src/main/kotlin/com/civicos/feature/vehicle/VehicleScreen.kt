@@ -30,6 +30,7 @@ import com.civicos.feature.shell.VehicleUiState
 import com.civicos.feature.honda.HondaDataScreen
 import com.civicos.feature.maintenance.MaintenanceScreen
 import com.civicos.feature.performance.PerformanceScreen
+import com.civicos.feature.sport.SportScreen
 import com.civicos.feature.trips.TripsScreen
 
 @Composable
@@ -67,6 +68,7 @@ fun VehicleScreen(state: VehicleUiState, initialTab: VehicleTab) {
                 VehicleTab.TRIPS -> TripsScreen(state)
                 VehicleTab.HONDA -> HondaDataScreen(state)
                 VehicleTab.PERFORMANCE -> PerformanceScreen(state)
+                VehicleTab.SPORT -> SportScreen(state)
             }
         }
     }
