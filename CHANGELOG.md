@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.0] — 2026-12-17
+### Añadido
+- Modo Deportivo (Vehículo → Deportivo): turbo simulado con las RPM y el acelerador reales del OBD2.
+  - Manómetro de 270° con vacío en azul y presión en rojo, RPM, acelerador, pico y blow-offs.
+  - Silbido que sube con la carga del turbo y blow-off ("pssh") al soltar el acelerador con presión.
+  - Suena encima de la música sin pausarla, con interruptor y volumen propios, y presión máxima de 6, 9 o 14 psi.
+  - Puedes cargar tus propios sonidos (mp3, wav, ogg) para el silbido y el blow-off.
+- Todo es sólo sonido y está marcado como SIMULADO: el motor no cambia y no se escribe nada al auto.
+
 ## [0.9.0] — 2026-12-17
 ### Cambiado
 - Se regresó a la interfaz de la v0.7 (barra lateral, gasolina con ola, velocímetro y RPM redondos con la
