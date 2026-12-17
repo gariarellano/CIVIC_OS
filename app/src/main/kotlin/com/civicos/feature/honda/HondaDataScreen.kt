@@ -164,14 +164,14 @@ private fun LabSidebar(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.18f)),
+                Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Science, null, tint = colors.primary, modifier = Modifier.size(26.dp)) }
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("Laboratorio Honda", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 Text(
-                    "Civic 2013 · R18Z1 · ruta " + (pcmRoute?.shortLabel ?: "por detectar"),
+                    "Civic 2013 · R18Z1" + (pcmRoute?.let { " · ruta ${it.shortLabel}" } ?: ""),
                     color = if (pcmRoute != null) colors.accent else colors.secondaryText, fontSize = 15.sp, maxLines = 1,
                 )
             }
@@ -183,7 +183,7 @@ private fun LabSidebar(
             else -> "Escáner listo · sólo lectura" to colors.success
         }
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(statusColor.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(statusColor.copy(alpha = 0.12f)).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             StatusDot(statusColor, size = 10.dp)
@@ -203,7 +203,7 @@ private fun LabSidebar(
                 Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (selected) colors.primary else Color.Transparent)
                     .clickable { viewModel.setSection(section) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
@@ -239,16 +239,48 @@ private fun LabSidebar(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (ui.labRunningAll) {
-                CivicButton("Detener", onClick = viewModel::stopLab, icon = Icons.Outlined.Stop, outlined = true, modifier = Modifier.weight(1f))
+                LabAction("Detener", Icons.Outlined.Stop, filled = false, enabled = true, onClick = viewModel::stopLab, modifier = Modifier.weight(1f))
             } else {
-                CivicButton("Probar", onClick = viewModel::probeAll, icon = Icons.Outlined.PlayArrow, enabled = canInteract, modifier = Modifier.weight(1f))
+                LabAction("Probar todo", Icons.Outlined.PlayArrow, filled = true, enabled = canInteract, onClick = viewModel::probeAll, modifier = Modifier.weight(1f))
             }
-            CivicButton(
-                if (copied) "Copiado" else "Reporte",
+            LabAction(
+                if (copied) "Copiado" else "Reporte", Icons.Outlined.ContentCopy, filled = false, enabled = true,
                 onClick = { clipboard.setText(AnnotatedString(viewModel.buildReport())); copied = true },
-                icon = Icons.Outlined.ContentCopy, outlined = true, modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+/** Botón compacto del panel: cabe en media columna sin partir el texto. */
+@Composable
+private fun LabAction(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    filled: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = CivicTheme.colors
+    val shape = RoundedCornerShape(12.dp)
+    val tint = when {
+        !enabled -> colors.secondaryText
+        filled -> Color.White
+        else -> colors.text
+    }
+    Row(
+        modifier.height(48.dp).clip(shape)
+            .background(if (filled && enabled) colors.primary else Color.Transparent)
+            .border(1.dp, if (filled && enabled) colors.primary else colors.outline, shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, color = tint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
