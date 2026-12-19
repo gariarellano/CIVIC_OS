@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0] — 2026-12-19
+### Añadido
+- Emulador de la computadora del Civic para la PC (`tools/emulador-civic`): se hace pasar por tu ELM327 v2.1
+  con CAN de 29 bits y los mismos 38 PIDs, con valores que se mueven solos (calentamiento, ciclo de manejo,
+  cambios de marcha). Sólo necesita Python. Instrucciones para Windows en su README.
+- Conexión por WiFi (TCP) en OBD2 → «Escáner WiFi o emulador en la PC». Sirve para los ELM327 WiFi
+  (192.168.0.10:35000) y para el emulador.
+- Prueba automática que conecta la app al emulador: confirma que con 7DF en 29 bits todo da NO DATA (la falla
+  de la v0.10.0) y que con la v0.10.1 la prueba de velocidad después de una consulta Honda da lecturas válidas.
+
 ## [0.10.1] — 2026-12-19
 ### Corregido
 - Tu Civic habla CAN de 29 bits. Después de una consulta del Laboratorio Honda, el escáner se regresaba al

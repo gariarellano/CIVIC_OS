@@ -39,3 +39,8 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
     launcher se añadirá en la fase 2.
 13. Room con `exportSchema = false` en la v1; se habilitará la exportación de esquemas antes de la
     primera migración.
+14. **Emulador del Civic fuera de la app** (`tools/emulador-civic`, Python sin dependencias). Habla
+    ELM327 por TCP como un escáner WiFi y respeta la regla real de encabezados de 29 bits (ATSH de 3
+    dígitos = 18 00 0x yz, nadie contesta). La app lo alcanza con `WifiTcpTransport`
+    (dirección guardada como `tcp:host:puerto`). `CivicEmulatorIntegrationTest` lo arranca y se salta
+    si no hay Python.
