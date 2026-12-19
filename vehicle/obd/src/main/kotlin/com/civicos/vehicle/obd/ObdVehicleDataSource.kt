@@ -141,6 +141,7 @@ class ObdVehicleDataSource(
     private suspend fun pollUntilFailure(conn: Elm327Connection) {
         var cycle = 0
         var consecutiveFailures = 0
+        var emptyCycles = 0
         val supported = _supportedPids.value
         while (true) {
             if (pollingPaused) {
@@ -151,8 +152,10 @@ class ObdVehicleDataSource(
                 addAll(fastPids.filter { it.pidNumber in supported })
                 if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
             }
+            var noDataThisCycle = 0
             for (pid in pids) {
                 val response = conn.execute(pid.command)
+                if (response is Elm327Response.NoData) noDataThisCycle++
                 if (response is Elm327Response.Timeout || response is Elm327Response.Error) {
                     consecutiveFailures++
                     if (consecutiveFailures >= config.maxConsecutiveFailures) {
@@ -162,6 +165,16 @@ class ObdVehicleDataSource(
                 }
                 consecutiveFailures = 0
                 Elm327ResponseParser.decodePid(response, pid)?.let { applyValue(pid, it) }
+            }
+            // Si nada contestó en toda la vuelta, el encabezado pudo quedar mal: se regresa al normal.
+            if (pids.isNotEmpty() && noDataThisCycle == pids.size) {
+                emptyCycles++
+                if (emptyCycles >= 3) {
+                    conn.restoreDefaultHeader()
+                    emptyCycles = 0
+                }
+            } else {
+                emptyCycles = 0
             }
             if (cycle % config.slowEveryNCycles == 0) pollSlowExtras(conn, supported)
             cycle++
@@ -259,6 +272,8 @@ class ObdVehicleDataSource(
         pollingPaused = true
         try {
             delay(300)
+            // Por si una consulta anterior dejó otro encabezado puesto.
+            conn.restoreDefaultHeader()
             val latencies = mutableListOf<Long>()
             var requests = 0
             var noData = 0

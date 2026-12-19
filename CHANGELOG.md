@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.1] — 2026-12-19
+### Corregido
+- Tu Civic habla CAN de 29 bits. Después de una consulta del Laboratorio Honda, el escáner se regresaba al
+  encabezado 7DF, que sólo sirve en 11 bits, y desde ahí todo contestaba NO DATA (la prueba de velocidad dio
+  143 pedidas y 0 válidas). Ahora regresa al encabezado normal del bus: DB33F1 en 29 bits y 7DF en 11 bits.
+- La prueba de velocidad pone el encabezado normal antes de empezar.
+- Si en tres vueltas seguidas ningún PID contesta, el sondeo normal regresa solo al encabezado correcto.
+- En un bus de 29 bits ya no se manda un encabezado de 11 bits.
+
 ## [0.10.0] — 2026-12-17
 ### Añadido
 - Modo Deportivo (Vehículo → Deportivo): turbo simulado con las RPM y el acelerador reales del OBD2.

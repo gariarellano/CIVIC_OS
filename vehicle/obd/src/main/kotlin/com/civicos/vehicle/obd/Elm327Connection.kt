@@ -30,6 +30,24 @@ class Elm327Connection(
 
     val isOpen: Boolean get() = transport.isOpen
 
+    /** true si el auto habla CAN de 29 bits (el Civic 2013 de Garibaldi lo hace). */
+    val is29BitBus: Boolean
+        get() = protocol == Elm327Protocol.ISO_15765_4_CAN_29_500 || protocol == Elm327Protocol.ISO_15765_4_CAN_29_250
+
+    /**
+     * Encabezado funcional normal del bus: 7DF en 11 bits y DB33F1 en 29 bits.
+     * Antes siempre se regresaba a 7DF; en un bus de 29 bits eso deja al
+     * escáner preguntando a una dirección que nadie escucha (todo NO DATA).
+     */
+    val defaultHeaderCommand: String
+        get() = "ATSH" + if (is29BitBus) FUNCTIONAL_HEADER_29 else FUNCTIONAL_HEADER
+
+    /** Regresa el encabezado y el filtro a los normales del bus. */
+    suspend fun restoreDefaultHeader(): Elm327Response = queue.withLock {
+        executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
+        executeLocked(defaultHeaderCommand, DEFAULT_TIMEOUT_MS)
+    }
+
     suspend fun execute(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
         val normalized = command.trim().uppercase()
         ReadOnlyCommandPolicy.requireAllowed(normalized)
@@ -45,6 +63,10 @@ class Elm327Connection(
     suspend fun executeWithHeader(header: String, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
         val setHeader = "ATSH" + header.trim().uppercase()
         val normalized = command.trim().uppercase()
+        if (is29BitBus && header.trim().length == 3) {
+            // Un encabezado de 11 bits no llega a nadie en un bus de 29 bits.
+            return Elm327Response.NoData
+        }
         ReadOnlyCommandPolicy.requireAllowed(setHeader)
         ReadOnlyCommandPolicy.requireAllowed(normalized)
         return queue.withLock {
@@ -53,7 +75,7 @@ class Elm327Connection(
             try {
                 executeLocked(normalized, timeoutMs)
             } finally {
-                executeLocked("ATSH$FUNCTIONAL_HEADER", DEFAULT_TIMEOUT_MS)
+                executeLocked(defaultHeaderCommand, DEFAULT_TIMEOUT_MS)
             }
         }
     }
@@ -71,7 +93,8 @@ class Elm327Connection(
         val normalized = command.trim().uppercase()
         val setup = route.setupCommands
         val restoreProtocol = "ATSP" + (protocol?.code ?: '0')
-        (setup + normalized + listOf("ATCRA", restoreProtocol, "ATSH$FUNCTIONAL_HEADER")).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        val restoreHeader = defaultHeaderCommand
+        (setup + normalized + listOf("ATCRA", restoreProtocol, restoreHeader)).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
         return queue.withLock {
             try {
                 for (c in setup) {
@@ -82,7 +105,7 @@ class Elm327Connection(
             } finally {
                 executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
                 executeLocked(restoreProtocol, DEFAULT_TIMEOUT_MS)
-                executeLocked("ATSH$FUNCTIONAL_HEADER", DEFAULT_TIMEOUT_MS)
+                executeLocked(restoreHeader, DEFAULT_TIMEOUT_MS)
             }
         }
     }
@@ -186,6 +209,8 @@ class Elm327Connection(
         const val RESET_TIMEOUT_MS = 4_000L
         const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
         const val FUNCTIONAL_HEADER = "7DF"
+        /** Dirección funcional OBD2 en 29 bits (18 DB 33 F1, con prioridad 18 aparte). */
+        const val FUNCTIONAL_HEADER_29 = "DB33F1"
         private const val CLEAR_CODES_COMMAND = "04"
         private const val CLEAR_TIMEOUT_MS = 5_000L
     }

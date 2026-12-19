@@ -71,7 +71,7 @@ class HondaLabTest {
         (EcuRoute.PCM_29.setupCommands + EcuRoute.TCM_29.setupCommands + "ATCRA").forEach {
             assertTrue("$it debería permitirse", ReadOnlyCommandPolicy.isAllowed(it))
         }
-        listOf("ATSHDA28F1", "ATSH18DA0EF1", "ATCP10", "ATCRA18DAF128", "ATSHDB33F1").forEach {
+        listOf("ATSHDA28F1", "ATSH18DA0EF1", "ATCP10", "ATCRA18DAF128", "ATSHDB33F2").forEach {
             assertFalse("$it debería bloquearse", ReadOnlyCommandPolicy.isAllowed(it))
         }
     }
@@ -104,6 +104,51 @@ class HondaLabTest {
         assertTrue(response is Elm327Response.Error)
         assertFalse("222660" in transport.sent)
         assertEquals(listOf("ATCRA", "ATSP0", "ATSH7DF"), transport.sent.takeLast(3))
+    }
+
+    /** Conexión ya inicializada en un auto que contesta en CAN de 29 bits (como el Civic real). */
+    private suspend fun connected29Bit(extra: Map<String, String>): Pair<FakeElm327Transport, Elm327Connection> {
+        val transport = FakeElm327Transport(
+            mapOf(
+                "ATZ" to "ELM327 v2.1", "ATE0" to "OK", "ATL0" to "OK", "ATS0" to "OK", "ATH0" to "OK",
+                "ATAT1" to "OK", "ATSP0" to "OK", "0100" to "4100BE3FA813", "ATDPN" to "A7",
+            ) + extra,
+        )
+        transport.open()
+        val conn = Elm327Connection(transport, ObdCommunicationLog())
+        conn.initialize()
+        transport.sent.clear()
+        return transport to conn
+    }
+
+    @Test
+    fun `on a 29 bit bus the route restores the 29 bit functional header`() = runTest {
+        val (transport, conn) = connected29Bit(
+            mapOf(
+                "ATSP7" to "OK", "ATCP18" to "OK", "ATSHDA0EF1" to "OK", "ATCRA18DAF10E" to "OK",
+                "222660" to "62266001020304", "ATCRA" to "OK", "ATSHDB33F1" to "OK",
+            ),
+        )
+        assertTrue(conn.is29BitBus)
+        conn.executeOnRoute(EcuRoute.PCM_29, "222660")
+        assertEquals(listOf("ATCRA", "ATSP7", "ATSHDB33F1"), transport.sent.takeLast(3))
+        assertFalse("ATSH7DF" in transport.sent)
+    }
+
+    @Test
+    fun `on a 29 bit bus an 11 bit header is never sent`() = runTest {
+        val (transport, conn) = connected29Bit(emptyMap())
+        val response = conn.executeWithHeader("7E0", "222201")
+        assertEquals(Elm327Response.NoData, response)
+        assertTrue(transport.sent.isEmpty())
+    }
+
+    @Test
+    fun `restore default header uses the bus type`() = runTest {
+        val (transport, conn) = connected29Bit(mapOf("ATCRA" to "OK", "ATSHDB33F1" to "OK"))
+        conn.restoreDefaultHeader()
+        assertEquals(listOf("ATCRA", "ATSHDB33F1"), transport.sent)
+        assertTrue(ReadOnlyCommandPolicy.isAllowed("ATSHDB33F1"))
     }
 
     @Test
