@@ -90,6 +90,24 @@ object EnhancedResponseParser {
     }
 
     private fun parseLines(lines: List<String>, did: Int): EnhancedReadResult {
+        val hi0 = (did shr 8) and 0xFF
+        val lo0 = did and 0xFF
+        // Tramas con encabezado (ATH1): se arma el ISO-TP con el largo real.
+        IsoTpFrames.assemble(lines)?.let { a ->
+            val b = a.bytes
+            if (b.size >= 3 && b[0] == NEGATIVE_RESPONSE && b[1] == SERVICE) return EnhancedReadResult.Negative(b[2])
+            if (b.size >= 3 && b[0] == POSITIVE_RESPONSE && b[1] == hi0 && b[2] == lo0) {
+                val data = b.copyOfRange(3, b.size)
+                return if (a.complete) {
+                    if (data.isEmpty()) EnhancedReadResult.Failure("Respuesta sin datos") else EnhancedReadResult.Value(did, data)
+                } else {
+                    EnhancedReadResult.Incomplete(did, data, b.size, a.expected)
+                }
+            }
+            if (a.expected > 0 && b.isEmpty() && a.missingFrames.isNotEmpty()) {
+                return EnhancedReadResult.Failure("Respuesta incompleta: faltan tramas ${a.missingFrames.joinToString()}")
+            }
+        }
         val messages = buildList {
             Elm327ResponseParser.assembleMultiFrame(lines)?.let { add(it) }
             lines.mapNotNullTo(this) { Elm327ResponseParser.hexToBytes(it) }

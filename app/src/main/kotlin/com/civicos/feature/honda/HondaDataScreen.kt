@@ -382,8 +382,8 @@ private fun DidCard(
             if (value != null && did.bytesNeeded > value.data.size) {
                 Spacer(Modifier.height(8.dp))
                 InfoBanner(
-                    "Tu computadora manda ${value.data.size} bytes y esta definición espera ${did.bytesNeeded}. " +
-                        "Es de otra generación del Civic: estos números no aplican a tu auto.",
+                    "Llegaron ${value.data.size} bytes y la definición necesita ${did.bytesNeeded}. " +
+                        "Los escaneos reales del Civic 2013 traen 54: la respuesta se cortó en el escáner. Copia el reporte y mándamelo.",
                     colors.warning, Icons.Outlined.WarningAmber,
                 )
             }

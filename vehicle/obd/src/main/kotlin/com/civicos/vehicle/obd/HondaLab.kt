@@ -26,7 +26,17 @@ enum class EcuRoute(
 
     /** Comandos AT para dirigir la siguiente consulta por esta ruta (sólo 29 bits). */
     val setupCommands: List<String>
-        get() = if (!is29Bit) emptyList() else listOf("ATSP7", "ATCP18", "ATSH$header", "ATCRA$receiveFilter")
+        get() = if (!is29Bit) emptyList() else listOf("ATSP7", "ATCP18", "ATSH$header", "ATCRA$receiveFilter", "ATH1")
+
+    /**
+     * Ajustes que ayudan a que llegue la respuesta completa, pero que algunos
+     * clones no conocen; si contestan "?" se sigue igual.
+     * - Control de flujo propio hacia 18 DA [ECU] F1 con 20 ms entre tramas, para
+     *   que un escáner lento no pierda tramas de las respuestas largas (54 bytes).
+     * - Más tiempo de espera entre tramas (ATST96 ≈ 600 ms).
+     */
+    val optionalSetupCommands: List<String>
+        get() = if (!is29Bit) emptyList() else listOf("ATFCSH18$header", "ATFCSD300014", "ATFCSM1", "ATST96")
 }
 
 /** Qué tan seguro es que una señal exista y signifique lo que dice. */
@@ -36,9 +46,9 @@ enum class Evidence(val label: String, val description: String) {
         "Tu auto ya contestó a esta consulta. Falta comparar con el tablero para confirmar el significado.",
     ),
     MODEL_YEAR_SUPPORTED(
-        "Documentado (comunidad)",
-        "La base comunitaria OBDb la registra para el Civic, pero en tu 2013 los bloques llegan de 24 bytes y no " +
-            "siempre coinciden con esa definición. Ningún número se usa hasta confirmarlo con el tablero.",
+        "Documentado 2012–2013",
+        "OBDb tiene escaneos reales de Civic 2012 y 2013 con esta respuesta (54 bytes). " +
+            "Ningún número se usa hasta confirmarlo con el tablero.",
     ),
     UNDECODED(
         "Sin descifrar",
@@ -133,7 +143,10 @@ object HondaSignalCatalog {
         0x2610, "Alternador",
         "Qué tanto está trabajando el alternador. No es corriente en amperes ni salud de la batería.",
         PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
-        listOf(BitSignal("generator", "Actividad del alternador", "%", 184, 8, mul = 100.0, div = 255.0, plausible = 0.0..100.0)),
+        listOf(
+            BitSignal("generator", "Actividad del alternador", "%", 184, 8, mul = 100.0, div = 255.0, plausible = 0.0..100.0),
+            BitSignal("ac_clutch", "Clutch del A/C (1 = pegado)", "", 262, 1, plausible = 0.0..1.0),
+        ),
     )
 
     val AIR_FUEL = HondaDid(
@@ -154,7 +167,10 @@ object HondaSignalCatalog {
         0x2662, "Control de detonación",
         "Índice de cuánto corrige la computadora por cascabeleo. Sin unidad: no son grados.",
         PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
-        listOf(BitSignal("knock", "Índice de detonación", "", 80, 8, mul = 2.0, div = 255.0, decimals = 2, plausible = 0.0..2.0)),
+        listOf(
+            BitSignal("knock", "Índice de detonación", "", 80, 8, mul = 2.0, div = 255.0, decimals = 2, plausible = 0.0..2.0),
+            BitSignal("vtc_duty", "Trabajo del VTC (árbol de levas)", "%", 224, 8, mul = 100.0, div = 255.0, plausible = 0.0..100.0),
+        ),
     )
 
     val GEAR = HondaDid(
@@ -182,17 +198,23 @@ object HondaSignalCatalog {
         (1..4).map { c -> BitSignal("mis_cnt1_$c", "Cilindro $c", "", 48 + 8 * (c - 1), 8, plausible = 0.0..255.0) },
     )
 
-    val UNKNOWN_2666 = HondaDid(
-        0x2666, "Bloque 2666 del motor", "Responde en el catálogo del Civic; aún sin señales descifradas.",
-        PCM_ROUTES, Evidence.UNDECODED,
+    val AC_PRESSURE = HondaDid(
+        0x2613, "Presión del A/C",
+        "Presión del gas del aire acondicionado que mide la computadora del motor.",
+        PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
+        listOf(BitSignal("ac_pressure", "Presión del A/C", "kPa", 120, 16, plausible = 0.0..4_000.0)),
     )
-    val UNKNOWN_2203 = HondaDid(
-        0x2203, "Bloque 2203", "Aparece en el catálogo; aún sin señales descifradas.",
-        PCM_ROUTES, Evidence.UNDECODED,
+    val AIR_FUEL_MIX = HondaDid(
+        0x266D, "Mezcla aire/gasolina (%)",
+        "Otra lectura de la mezcla, en porcentaje. Se confirma su significado antes de usarla.",
+        PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
+        listOf(BitSignal("air_fuel_mix", "Mezcla", "%", 72, 8, div = 2.0, decimals = 1, plausible = 0.0..127.0)),
     )
-    val UNKNOWN_2240 = HondaDid(
-        0x2240, "Bloque 2240", "Aparece en el catálogo; aún sin señales descifradas.",
-        PCM_ROUTES, Evidence.UNDECODED,
+    val BATTERY_DISTANCE = HondaDid(
+        0x2240, "Distancia desde cambio de batería",
+        "Kilómetros desde que se desconectó o cambió la batería (65,535 suele significar \"sin dato\").",
+        PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
+        listOf(BitSignal("battery_distance", "Distancia", "km", 80, 32, plausible = 0.0..250_000.0)),
     )
 
     val OBSERVED_2241 = HondaDid(
@@ -219,7 +241,7 @@ object HondaSignalCatalog {
     /** En el orden en que se recomienda validarlos. */
     val all: List<HondaDid> = listOf(
         ODOMETER_RUNTIME, ALTERNATOR, AIR_FUEL, COMMANDED_RATIO, KNOCK, MISFIRES, MISFIRES_ALT, GEAR,
-        UNKNOWN_2666, UNKNOWN_2203, UNKNOWN_2240, OBSERVED_2241, OBSERVED_2242, ATF_EXPERIMENTAL, TCM_2221,
+        AC_PRESSURE, AIR_FUEL_MIX, BATTERY_DISTANCE, OBSERVED_2241, OBSERVED_2242, ATF_EXPERIMENTAL, TCM_2221,
     )
 
     fun byDid(did: Int): HondaDid? = all.firstOrNull { it.did == did }

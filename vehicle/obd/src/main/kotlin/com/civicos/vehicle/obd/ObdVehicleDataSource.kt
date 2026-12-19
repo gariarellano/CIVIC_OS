@@ -261,8 +261,19 @@ class ObdVehicleDataSource(
             return EnhancedReadResult.Failure("La ruta 7E0 necesita CAN de 11 bits")
         }
         val command = "22" + did.toString(16).uppercase().padStart(4, '0')
-        return EnhancedResponseParser.parse(conn.executeOnRoute(route, command, ENHANCED_TIMEOUT_MS), did)
+        val response = conn.executeOnRoute(route, command, ENHANCED_TIMEOUT_MS)
+        lastRawLines = when (response) {
+            is Elm327Response.Data -> response.lines
+            Elm327Response.NoData -> listOf("NO DATA")
+            is Elm327Response.Error -> listOf(response.raw)
+            is Elm327Response.Timeout -> listOf("(tiempo agotado)")
+        }
+        return EnhancedResponseParser.parse(response, did)
     }
+
+    /** Líneas crudas que mandó el escáner en la última consulta Honda (para el reporte). */
+    @Volatile var lastRawLines: List<String> = emptyList()
+        private set
 
     /**
      * Prueba de velocidad: pide [pids] (modo 01) uno tras otro durante
