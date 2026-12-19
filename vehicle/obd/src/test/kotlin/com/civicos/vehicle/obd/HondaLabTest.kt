@@ -152,6 +152,16 @@ class HondaLabTest {
     }
 
     @Test
+    fun `odometer definition needs more bytes than the 24 your Civic sends`() {
+        val did = HondaSignalCatalog.all.first { it.did == 0x2660 }
+        assertEquals(48, did.bytesNeeded)
+        // Respuesta real de tu Civic (video del 19 de diciembre): 24 bytes de datos.
+        val real = "801FFF00000000000000000000491E020100040040008300".chunked(2).map { it.toInt(16) }.toIntArray()
+        assertEquals(24, real.size)
+        assertTrue(did.bytesNeeded > real.size)
+    }
+
+    @Test
     fun `benchmark stats compute rate and percentiles`() {
         val r = BenchmarkResult.from(10_000, listOf(40L, 50L, 60L, 70L, 200L), requests = 8, noData = 1, errors = 1, timeouts = 1)
         assertEquals(0.5, r.validPerSecond, 1e-9)

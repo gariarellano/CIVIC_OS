@@ -36,8 +36,9 @@ enum class Evidence(val label: String, val description: String) {
         "Tu auto ya contestó a esta consulta. Falta comparar con el tablero para confirmar el significado.",
     ),
     MODEL_YEAR_SUPPORTED(
-        "Documentado 2012–2013",
-        "La base comunitaria OBDb la registra para el Civic 2012–2013. Falta probarla en tu auto.",
+        "Documentado (comunidad)",
+        "La base comunitaria OBDb la registra para el Civic, pero en tu 2013 los bloques llegan de 24 bytes y no " +
+            "siempre coinciden con esa definición. Ningún número se usa hasta confirmarlo con el tablero.",
     ),
     UNDECODED(
         "Sin descifrar",
@@ -99,6 +100,9 @@ data class HondaDid(
 ) {
     val command: String get() = "22" + did.toString(16).uppercase().padStart(4, '0')
     val hexId: String get() = did.toString(16).uppercase().padStart(4, '0')
+
+    /** Bytes de datos que necesita la definición para leer todas sus señales. */
+    val bytesNeeded: Int get() = signals.maxOfOrNull { (it.startBit + it.lengthBits + 7) / 8 } ?: 0
 }
 
 /**

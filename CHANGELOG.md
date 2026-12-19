@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.2] — 2026-12-19
+### Corregido
+- Laboratorio Honda, con lo que se vio en tu video: tu Civic contesta por DA0E (29 bits), pero sus bloques
+  llegan de 24 bytes y las definiciones de OBDb esperan más (el odómetro espera 48). Ahora la tarjeta lo avisa
+  y no muestra números que vienen de otra generación.
+- Todos los valores Honda salen en ámbar con "sin confirmar" hasta compararlos con el tablero.
+- En un auto de 29 bits ya no se intenta la ruta 7E0 (salía "necesita CAN de 11 bits" como error).
+- La etiqueta "Documentado 2012–2013" cambió a "Documentado (comunidad)".
+
 ## [0.10.1] — 2026-12-19
 ### Corregido
 - Tu Civic habla CAN de 29 bits. Después de una consulta del Laboratorio Honda, el escáner se regresaba al

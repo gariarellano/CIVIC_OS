@@ -245,6 +245,9 @@ class ObdVehicleDataSource(
     }
 
     /** Lee un identificador Honda por una ruta concreta (11 o 29 bits). */
+    /** true si el auto conectado habla CAN de 29 bits. */
+    val is29BitBus: Boolean get() = connection?.is29BitBus == true
+
     suspend fun readOnRoute(route: EcuRoute, did: Int): EnhancedReadResult {
         val conn = connection
         if (conn == null || !_connectionState.value.isConnected) {

@@ -125,7 +125,10 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
 
     private fun orderedRoutes(did: HondaDid): List<EcuRoute> {
         val preferred = preferredPcmRoute
-        return if (preferred != null && preferred in did.routes) listOf(preferred) + (did.routes - preferred) else did.routes
+        // En un auto de 29 bits la ruta 7E0 (11 bits) no existe: ni se intenta.
+        val routes = if (repository.obdSource.value?.is29BitBus == true) did.routes - EcuRoute.PCM_11 else did.routes
+        if (routes.isEmpty()) return did.routes.take(1)
+        return if (preferred != null && preferred in routes) listOf(preferred) + (routes - preferred) else routes
     }
 
     private suspend fun probe(did: HondaDid): DidProbe {
