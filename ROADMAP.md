@@ -29,6 +29,14 @@
 - [x] Se quitó la sección de neumáticos: el Civic 2013 usa TPMS indirecto (sin sensores de presión)
 - [ ] Confirmar en el auto la temperatura del ATF (22 2201) y buscar marcha y vida del aceite
 
+## Fase 1.7 — Interfaz comercial (hecho, v0.12)
+- [x] Menú de 6 secciones (Inicio, Sport, Salud, Viajes, Media, Apps) y Ajustes
+- [x] Interruptor CONFORT / SPORT y Modo Sport como sección propia
+- [x] Salud del auto con puntaje de 0 a 100
+- [x] Laboratorio Honda y simulador en Ajustes → Modo técnico
+- [ ] PIN para el Modo técnico
+- [ ] Nombre comercial propio (Civic y Honda son marcas de Honda) y perfiles de vehículo
+
 ## Fase 2 — Asistente y aplicaciones
 - CIVIC AI con comandos locales y Text-to-Speech
 - Motor de automatizaciones (eventos → condiciones → acciones)
