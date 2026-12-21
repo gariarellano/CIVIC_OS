@@ -97,7 +97,7 @@ fun HealthSummaryScreen(state: VehicleUiState, onOpenTab: (HealthTab) -> Unit) {
                 val codes = s.reportedDtcCount
                 val alertCount = state.warnings.size
                 SummaryCard(
-                    "Alertas y códigos", Icons.Outlined.ReportProblem,
+                    "Alertas", Icons.Outlined.ReportProblem,
                     status = if (alertCount == 0 && (codes ?: 0) == 0) "Todo bien" else "Revisar",
                     statusColor = if (alertCount == 0 && (codes ?: 0) == 0) colors.success else colors.warning,
                     onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.weight(1f),
