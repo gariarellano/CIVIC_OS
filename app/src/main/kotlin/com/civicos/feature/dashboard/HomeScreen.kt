@@ -133,7 +133,20 @@ fun HomeScreen(
                     onOpenSource = launcher::openMediaSource,
                     modifier = Modifier.weight(1.25f).fillMaxHeight(),
                 )
-                MapCard(onClick = onOpenNavigation, modifier = Modifier.weight(1f).fillMaxHeight())
+                // La gasolina ocupa el lugar del mapa, en grande; Maps y Waze siguen en Favoritos.
+                val s = state.snapshot
+                val personal = state.personalLitersPer100Km
+                val tank = state.preferences.tankLiters
+                val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal, tank)
+                else RangeEstimator.estimateRangeKm(s.fuelLevelPercent, tankLiters = tank)
+                FuelCard(
+                    levelPercent = s.fuelLevelPercent,
+                    tankLiters = tank,
+                    onClick = { onOpenRoute(Routes.TRIPS) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    large = true,
+                    rangeText = range?.let { UnitFormatter.distance(it, state.preferences.units.distance) },
+                )
             }
         }
         Column(Modifier.width(340.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Air
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -118,7 +119,7 @@ fun SportCard(sportOn: Boolean, onSportChange: (Boolean) -> Unit, onOpenDashboar
     }
 }
 
-/** Estado del auto en tres datos: autonomía, temperatura del motor y voltaje. */
+/** Estado del auto en tres datos: temperatura de admisión, del motor y voltaje. */
 @Composable
 fun VehicleStatusCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = CivicTheme.colors
@@ -137,13 +138,9 @@ fun VehicleStatusCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modi
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val personal = state.personalLitersPer100Km
-            val tank = state.preferences.tankLiters
-            val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal, tank)
-            else RangeEstimator.estimateRangeKm(s.fuelLevelPercent, tankLiters = tank)
             StatusTile(
-                Icons.Outlined.LocalGasStation, UnitFormatter.distance(range, units.distance),
-                UnitFormatter.percent(s.fuelLevelPercent), colors.text, Modifier.weight(1f),
+                Icons.Outlined.Air, UnitFormatter.temperature(s.intakeAirTempC, units.temperature), "Admisión",
+                if (s.intakeAirTempC == null) colors.secondaryText else colors.text, Modifier.weight(1f),
             )
             val coolant = s.coolantTempC
             StatusTile(

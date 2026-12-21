@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1] — 2026-12-21
+### Cambiado
+- Inicio: la tarjeta del mapa se cambió por la gasolina en grande, con el tanque que se llena y se mueve,
+  el % gigante, los litros que hay y los que faltan, y la autonomía. Se pone en rojo y late en reserva.
+  Maps y Waze siguen en Favoritos.
+- Estado del auto muestra la temperatura de admisión en lugar de la autonomía (ya sale en la gasolina).
+
 ## [0.12.0] — 2026-12-21
 ### Cambiado (nueva interfaz)
 - Menú lateral compacto con seis secciones: Inicio, Sport, Salud, Viajes, Media y Apps, y Ajustes al fondo.
