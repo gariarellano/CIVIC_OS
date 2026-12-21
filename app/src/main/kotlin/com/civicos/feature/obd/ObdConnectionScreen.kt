@@ -61,6 +61,12 @@ import com.civicos.vehicle.bluetooth.BluetoothPermissions
 import com.civicos.vehicle.obd.ObdLogEntry
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.input.KeyboardType
+import com.civicos.vehicle.obd.WifiTcpTransport
 import kotlinx.coroutines.delay
 
 @Composable
@@ -97,7 +103,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CivicCard(Modifier.weight(1.4f).fillMaxHeight()) {
-                SectionTitle("Conexión OBD2 (ELM327 Bluetooth o USB)")
+                SectionTitle("Conexión OBD2 (ELM327 Bluetooth, USB o WiFi)")
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (prefs.dataSourceMode == DataSourceMode.SIMULATOR) "Fuente activa: simulador (datos NO reales)" else connectionLabel(state.connection),
@@ -170,6 +176,13 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
                 }
             }
         }
+
+        WifiCard(
+            savedAddress = prefs.obdAdapterAddress,
+            inUse = prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH,
+            enabled = !state.isMovingWithRealData,
+            onConnect = viewModel::selectWifi,
+        )
 
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Adaptadores Bluetooth") {
@@ -257,6 +270,61 @@ private fun DeviceRow(device: BluetoothDeviceInfo, selected: Boolean, onClick: (
         if (selected) {
             Spacer(Modifier.width(6.dp))
             StatusPill("SELECCIONADO", colors.success)
+        }
+    }
+}
+
+/** Escáner ELM327 WiFi o el emulador del Civic que corre en la PC (tools/emulador-civic). */
+@Composable
+private fun WifiCard(savedAddress: String?, inUse: Boolean, enabled: Boolean, onConnect: (String, String) -> Boolean) {
+    val colors = CivicTheme.colors
+    val saved = savedAddress?.let { WifiTcpTransport.parse(it) }
+    var host by remember { mutableStateOf(saved?.first ?: WifiTcpTransport.DEFAULT_HOST) }
+    var port by remember { mutableStateOf((saved?.second ?: WifiTcpTransport.DEFAULT_PORT).toString()) }
+    var invalid by remember { mutableStateOf(false) }
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = colors.text, unfocusedTextColor = colors.text,
+        focusedBorderColor = colors.primary, unfocusedBorderColor = colors.outline,
+        focusedLabelColor = colors.primary, unfocusedLabelColor = colors.secondaryText,
+        cursorColor = colors.primary,
+    )
+    CivicCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Escáner WiFi o emulador en la PC") {
+            if (saved != null && inUse) StatusPill("En uso", colors.success)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Los ELM327 WiFi casi siempre son ${WifiTcpTransport.DEFAULT_HOST} puerto ${WifiTcpTransport.DEFAULT_PORT}. " +
+                "Para el emulador del Civic escribe la IP que muestra la ventana del emulador en tu PC " +
+                "(o ${WifiTcpTransport.ANDROID_EMULATOR_HOST} si usas el emulador de Android Studio). " +
+                "Los datos del emulador son simulados.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it.trim(); invalid = false },
+                label = { Text("Dirección IP") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                colors = fieldColors,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = port,
+                onValueChange = { v -> port = v.filter { it.isDigit() }.take(5); invalid = false },
+                label = { Text("Puerto") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = fieldColors,
+                modifier = Modifier.width(130.dp),
+            )
+            CivicButton("Conectar", onClick = { invalid = !onConnect(host, port) }, icon = Icons.Outlined.Wifi, enabled = enabled)
+        }
+        if (invalid) {
+            Spacer(Modifier.height(4.dp))
+            Text("Revisa la dirección y el puerto (1 a 65535).", color = colors.danger, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

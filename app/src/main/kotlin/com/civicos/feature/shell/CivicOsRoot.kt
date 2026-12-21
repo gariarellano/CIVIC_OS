@@ -54,7 +54,12 @@ import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
 import com.civicos.feature.splash.SplashScreen
-import com.civicos.feature.vehicle.VehicleScreen
+import com.civicos.feature.vehicle.HealthHubScreen
+import com.civicos.feature.vehicle.SportHubScreen
+import com.civicos.feature.trips.TripsScreen
+import com.civicos.feature.honda.HondaDataScreen
+import com.civicos.core.designsystem.LocalCivicColors
+import androidx.compose.runtime.CompositionLocalProvider
 import com.civicos.launcher.AppPickerOverlay
 import com.civicos.launcher.AppsScreen
 import com.civicos.launcher.DockShortcut
@@ -92,16 +97,17 @@ fun MainShell(
     viewModel: VehicleViewModel = hiltViewModel(),
     launcher: LauncherViewModel = hiltViewModel(),
     maintenance: MaintenanceViewModel = hiltViewModel(),
+    driveMode: DriveModeViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val serviceReminder by maintenance.startupReminder.collectAsStateWithLifecycle()
     val apps by launcher.apps.collectAsStateWithLifecycle()
-    val choices by launcher.dockChoices.collectAsStateWithLifecycle()
     val picker by launcher.picker.collectAsStateWithLifecycle()
     val toast by launcher.toast.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    val sportOn = state.preferences.sportSoundEnabled
 
     // Como launcher, "atrás" en Inicio no debe cerrar la app.
     BackHandler(enabled = currentRoute == null || currentRoute == Routes.HOME) {}
@@ -110,58 +116,61 @@ fun MainShell(
         if (shortcut == DockShortcut.OBD2) nav.navigateSingle(Routes.OBD) else launcher.openShortcut(shortcut)
     }
 
-    Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
-        Column(Modifier.fillMaxSize()) {
-            TopStatusBar(state = state, onOpenObd = { nav.navigateSingle(Routes.OBD) })
-            Row(Modifier.weight(1f)) {
-                NavRail(
-                    selected = RailDestination.forRoute(currentRoute),
-                    onSelect = { d ->
-                        val route = d.route
-                        if (route != null) nav.navigateSingle(route) else openShortcut(DockShortcut.MAPS)
-                    },
+    // CONFORT pinta el acento de azul; SPORT lo deja en rojo.
+    val baseColors = CivicTheme.colors
+    val shellColors = if (sportOn) baseColors else baseColors.copy(primary = baseColors.accent)
+
+    CompositionLocalProvider(LocalCivicColors provides shellColors) {
+        Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
+            Column(Modifier.fillMaxSize()) {
+                TopStatusBar(
+                    state = state,
+                    sportOn = sportOn,
+                    onSportChange = driveMode::setSport,
+                    onOpenObd = { nav.navigateSingle(Routes.OBD) },
                 )
-                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp, end = 14.dp, top = 12.dp)) {
-                    ContentNavHost(nav, state, launcher, openShortcut)
+                Row(Modifier.weight(1f)) {
+                    NavRail(
+                        selected = RailDestination.forRoute(currentRoute),
+                        onSelect = { d -> nav.navigateSingle(d.route) },
+                    )
+                    Box(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
+                        ContentNavHost(nav, state, launcher, openShortcut, sportOn, driveMode::setSport)
+                    }
                 }
             }
-            Dock(
-                iconFor = { launcher.iconFor(it, apps, choices) },
-                onOpen = openShortcut,
-                onLongPress = launcher::repickShortcut,
-            )
-        }
 
-        picker?.let { request ->
-            AppPickerOverlay(
-                request = request,
-                allApps = apps,
-                onChoose = { app -> launcher.choose(request.shortcut, app) },
-                onDismiss = launcher::dismissPicker,
-            )
-        }
-
-        if (serviceReminder.isNotEmpty()) {
-            ServiceReminderBanner(
-                reminders = serviceReminder,
-                onOpen = {
-                    maintenance.dismissReminder()
-                    nav.navigateSingle(Routes.vehicle(VehicleTab.MAINTENANCE))
-                },
-                onDismiss = maintenance::dismissReminder,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 96.dp, end = 240.dp),
-            )
-        }
-
-        toast?.let { message ->
-            LaunchedEffect(message) {
-                delay(2_500)
-                launcher.consumeToast()
+            picker?.let { request ->
+                AppPickerOverlay(
+                    request = request,
+                    allApps = apps,
+                    onChoose = { app -> launcher.choose(request.shortcut, app) },
+                    onDismiss = launcher::dismissPicker,
+                )
             }
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 140.dp).clip(RoundedCornerShape(50))
-                    .background(CivicTheme.colors.cardElevated).padding(horizontal = 24.dp, vertical = 12.dp),
-            ) { Text(message, color = CivicTheme.colors.text, fontSize = 20.sp) }
+
+            if (serviceReminder.isNotEmpty()) {
+                ServiceReminderBanner(
+                    reminders = serviceReminder,
+                    onOpen = {
+                        maintenance.dismissReminder()
+                        nav.navigateSingle(Routes.health(HealthTab.MAINTENANCE))
+                    },
+                    onDismiss = maintenance::dismissReminder,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
+                )
+            }
+
+            toast?.let { message ->
+                LaunchedEffect(message) {
+                    delay(2_500)
+                    launcher.consumeToast()
+                }
+                Box(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 48.dp).clip(RoundedCornerShape(50))
+                        .background(CivicTheme.colors.cardElevated).padding(horizontal = 24.dp, vertical = 12.dp),
+                ) { Text(message, color = CivicTheme.colors.text, fontSize = 20.sp) }
+            }
         }
     }
 }
@@ -213,6 +222,8 @@ private fun ContentNavHost(
     state: VehicleUiState,
     launcher: LauncherViewModel,
     openShortcut: (DockShortcut) -> Unit,
+    sportOn: Boolean,
+    onSportChange: (Boolean) -> Unit,
 ) {
     val animate = LocalAnimationsEnabled.current
     NavHost(
@@ -231,22 +242,33 @@ private fun ContentNavHost(
             HomeScreen(
                 state = state,
                 launcher = launcher,
-                onOpenVehicleTab = { nav.navigateSingle(Routes.vehicle(it)) },
+                sportOn = sportOn,
+                onSportChange = onSportChange,
+                onOpenRoute = { nav.navigateSingle(it) },
                 onOpenNavigation = { openShortcut(DockShortcut.MAPS) },
+                onOpenShortcut = openShortcut,
             )
         }
         composable(
-            Routes.VEHICLE_TAB,
-            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = VehicleTab.DIAGNOSTICS.name }),
+            Routes.SPORT,
+            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = SportTab.DASHBOARD.name }),
         ) { entry ->
-            val tab = VehicleTab.entries.firstOrNull { it.name == entry.arguments?.getString("tab") } ?: VehicleTab.DIAGNOSTICS
-            VehicleScreen(state = state, initialTab = tab)
+            val tab = SportTab.entries.firstOrNull { it.name == entry.arguments?.getString("tab") } ?: SportTab.DASHBOARD
+            SportHubScreen(state = state, initialTab = tab)
         }
+        composable(
+            Routes.HEALTH,
+            arguments = listOf(navArgument("tab") { type = NavType.StringType; defaultValue = HealthTab.SUMMARY.name }),
+        ) { entry ->
+            val tab = HealthTab.entries.firstOrNull { it.name == entry.arguments?.getString("tab") } ?: HealthTab.SUMMARY
+            HealthHubScreen(state = state, initialTab = tab)
+        }
+        composable(Routes.TRIPS) { TripsScreen(state) }
         composable(Routes.MEDIA) { MediaScreen(launcher) }
         composable(Routes.APPS) {
             AppsScreen(
                 viewModel = launcher,
-                onOpenDiagnostics = { nav.navigateSingle(Routes.vehicle(VehicleTab.DIAGNOSTICS)) },
+                onOpenDiagnostics = { nav.navigateSingle(Routes.health(HealthTab.CODES)) },
                 onOpenObd = { nav.navigateSingle(Routes.OBD) },
                 onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
                 onOpenAssistant = { nav.navigateSingle(Routes.pending(PendingFeature.ASSISTANT)) },
@@ -257,6 +279,7 @@ private fun ContentNavHost(
                 launcher = launcher,
                 onOpenObd = { nav.navigateSingle(Routes.OBD) },
                 onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
+                onOpenHondaLab = { nav.navigateSingle(Routes.HONDA_LAB) },
             )
         }
         composable(Routes.OBD) {
@@ -267,6 +290,10 @@ private fun ContentNavHost(
         composable(Routes.DEVELOPER) {
             BackHandler { nav.navigateSingle(Routes.SETTINGS) }
             DeveloperScreen(state = state)
+        }
+        composable(Routes.HONDA_LAB) {
+            BackHandler { nav.navigateSingle(Routes.SETTINGS) }
+            HondaDataScreen(state)
         }
         composable(Routes.PENDING, arguments = listOf(navArgument("feature") { type = NavType.StringType })) { entry ->
             val feature = PendingFeature.entries.firstOrNull { it.name == entry.arguments?.getString("feature") }

@@ -1,11 +1,56 @@
-# Civic OS — Smart Vehicle System
+<div align="center">
 
-Aplicación Android nativa de infoentretenimiento, diagnóstico y telemetría para un
-**Honda Civic LX 2013** (1.8 L R18Z1, automático de 5 velocidades) con estéreo Android
-aftermarket. Funciona **sin root** y **sin conexión a internet**.
+# CIVIC OS
 
-> Estado: **Fase 1 (MVP)**. Las funciones pendientes están marcadas como
-> «PENDIENTE» dentro de la app y listadas en [ROADMAP.md](ROADMAP.md).
+**Smart Vehicle System para Honda Civic 2013** · infoentretenimiento, diagnóstico y Modo Sport
+
+![versión](https://img.shields.io/badge/versión-0.12.0-E3202E)
+![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
+![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
+![OBD2](https://img.shields.io/badge/OBD2-sólo%20lectura-39E58C)
+
+<img src="docs/capturas/inicio-sport.png" alt="Inicio de Civic OS en modo SPORT" width="880">
+
+</div>
+
+Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Civic LX 2013**
+(1.8 L R18Z1, automático de 5 velocidades). Funciona como launcher, lee el auto por OBD2
+(Bluetooth o WiFi) y trae un **Modo Sport** con turbo simulado. Funciona **sin root** y
+**sin conexión a internet**.
+
+## Lo nuevo en la 0.12: interfaz rediseñada
+
+- **Menú de 6 secciones** en lugar de un menú "Vehículo" con 7 pestañas.
+- **Interruptor CONFORT / SPORT** siempre visible arriba. SPORT enciende el sonido del turbo y pinta
+  la interfaz de rojo; CONFORT la deja en azul y en silencio.
+- **Más pantalla:** sin dock inferior; las apps favoritas viven en Inicio.
+- **Salud del auto** con un puntaje de 0 a 100.
+- **Lo técnico, aparte:** el Laboratorio Honda y el simulador están en Ajustes → Modo técnico.
+
+| Inicio en CONFORT | Sport |
+|---|---|
+| <img src="docs/capturas/inicio-confort.png" alt="Inicio en modo CONFORT" width="420"> | <img src="docs/capturas/sport.png" alt="Sección Sport con el manómetro del turbo" width="420"> |
+| **Salud del auto** | **Ajustes → Modo técnico** |
+| <img src="docs/capturas/salud.png" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.png" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
+
+## Secciones
+
+| Sección | Qué hay |
+|---|---|
+| **Inicio** | Foto del Civic con velocidad, RPM, marcha y luces de cambio; tarjeta Modo Sport; estado del auto (autonomía, motor, batería); música, mapa y favoritos. |
+| **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
+| **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
+| **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |
+| **Media y Apps** | Lo que está sonando y todas las apps del estéreo (Android Auto, CarPlay, Maps, Waze…). |
+| **Ajustes** | Conexión OBD2 (Bluetooth o WiFi), launcher, unidades, tema, tanque y kilometraje, y **Modo técnico**. |
+
+## Seguridad
+
+- El OBD2 es **sólo lectura**: toda consulta pasa por `ReadOnlyCommandPolicy`. Borrar códigos (modo 04)
+  sólo se hace a mano, con confirmación, el auto detenido y el motor apagado.
+- Los datos simulados siempre dicen **DATOS SIMULADOS** y un dato que no existe se muestra como **N/D**.
+- Reglas completas en [AGENTS.md](AGENTS.md).
 
 ## Requisitos
 
@@ -47,29 +92,42 @@ sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk
 - `vehicle/obd`: procesamiento de respuestas ELM327 (PIDs, DTC, PIDs soportados,
   errores, multitrama CAN), política de sólo lectura y cola de comandos con tiempos de espera.
 - `vehicle/simulator`: física del simulador y fuente de datos simulada.
-- `core/model`: evaluación de batería (carga variable Honda), unidades y autonomía.
+- `core/model`: evaluación de batería (carga variable Honda), unidades, autonomía y puntaje de salud.
 
 ## Instalar en el estéreo
 
 1. Habilite «Orígenes desconocidos» / instalación de APK en el estéreo.
 2. Copie `app-debug.apk` por USB o instale con `adb install -r app-debug.apk`.
-3. Abra **Civic OS**. Arranca con el **simulador** activo (etiqueta «DATOS SIMULADOS»).
+3. Abra **Civic OS**. Arranca con el **simulador** activo (etiqueta «DATOS SIMULADOS» arriba a la derecha).
 
 ## Usar como launcher
 
 1. Ajustes → Launcher y aplicaciones → **Elegir** y seleccione Civic OS como app de inicio
    (o presione el botón Inicio del estéreo y elija «Civic OS · Siempre»).
 2. Para ver la música en Inicio: **Permitir** acceso a notificaciones para Civic OS.
-3. Dock: la primera vez que toque Android Auto, CarPlay o Cámara, elija la app del estéreo
-   (ZLink, AutoKit, etc.). Mantenga presionado un acceso para cambiarla.
+3. Favoritos (en Inicio): la primera vez que toque Android Auto o Cámara, elija la app del estéreo
+   (ZLink, AutoKit, etc.). Mantenga presionado un favorito para cambiarla.
 
 ## Conectar un ELM327 Bluetooth
 
 1. Empareje el adaptador desde los ajustes de Bluetooth de Android (PIN 1234 o 0000).
-2. En Civic OS: **Configuración → Conexión OBD2 → Conceder permisos**.
+2. En Civic OS: **Ajustes → Conexión OBD2 → Conceder permisos**.
 3. Toque el adaptador en la lista. La fuente cambia a «OBD2 Bluetooth» y se inicia la
    secuencia `ATZ, ATE0, ATL0, ATS0, ATH0, ATAT1, ATSP0, 0100, ATDPN`.
 4. Sólo se consultan los PIDs que el vehículo declara soportar (0100/0120/0140).
+
+## Probar sin el auto: emulador en la PC
+
+`tools/emulador-civic` se hace pasar por el ELM327 del Civic (CAN de 29 bits, 38 PIDs) y escucha en el
+puerto **35000**. Arránquelo con `iniciar-emulador.bat` (o `py -3 civic_emulador.py`) y en Civic OS vaya a
+**Ajustes → Conexión OBD2 → Escáner WiFi o emulador en la PC**:
+
+| Dónde corre Civic OS | Dirección |
+|---|---|
+| Emulador de Android Studio en la misma PC | `10.0.2.2 : 35000` |
+| Estéreo o celular en la misma red WiFi | IP de la PC `: 35000` |
+
+Detalles en [tools/emulador-civic/README.md](tools/emulador-civic/README.md).
 
 ## Estructura
 
@@ -80,11 +138,13 @@ CivicOS/
 │       ├── core/{common,designsystem,database,datastore}
 │       ├── data/             # VehicleRepository, SystemStatusMonitor
 │       ├── vehicle/bluetooth # Transporte SPP y escáner
-│       └── feature/{splash,shell,dashboard,vehicle,diagnostics,battery,tires,obd,settings,developer,pending}
+│       └── feature/{splash,shell,dashboard,health,vehicle,sport,performance,diagnostics,
+│                    battery,maintenance,trips,honda,obd,settings,developer,pending}
 ├── core/model/               # Módulo Kotlin puro: modelos y reglas de dominio
 ├── vehicle/obd/              # Módulo Kotlin puro: protocolo ELM327
 ├── vehicle/simulator/        # Módulo Kotlin puro: simulador
-└── docs/                     # Arquitectura, decisiones y hardware
+├── tools/emulador-civic/      # Emulador del Civic para la PC (ELM327 por WiFi/TCP)
+└── docs/                     # Arquitectura, decisiones, hardware y capturas
 ```
 
 Ver [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y [docs/HARDWARE.md](docs/HARDWARE.md).

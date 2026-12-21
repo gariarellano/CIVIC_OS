@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.12.0] — 2026-12-21
+### Cambiado (nueva interfaz)
+- Menú lateral compacto con seis secciones: Inicio, Sport, Salud, Viajes, Media y Apps, y Ajustes al fondo.
+  Desaparece "Vehículo" con sus siete pestañas.
+- Barra superior más delgada con el interruptor CONFORT / SPORT siempre visible. SPORT enciende el sonido del
+  turbo simulado y pinta el acento de rojo; CONFORT lo apaga y lo deja en azul.
+- Una sola etiqueta de fuente de datos: con el simulador ya no salen "SIM" y "DATOS SIMULADOS" al mismo tiempo.
+- Se quitó el dock inferior (más pantalla útil). Sus accesos pasan a la tarjeta Favoritos de Inicio; mantén
+  presionado uno para cambiar su app.
+- Inicio: luces de cambio bajo el tablero, tarjeta Modo Sport, estado del auto (autonomía, motor, batería),
+  música y mapa.
+- Sport: turbo y sonido, y el cronómetro de 0 a 100 en la misma sección.
+- Salud del auto: resumen con puntaje de 0 a 100 (alertas, códigos que reporta la ECU, sistema de carga y
+  mantenimiento) y pestañas de códigos y datos, batería y mantenimiento. Sin fuente de datos sale N/D.
+- Viajes tiene su propia sección.
+- El Laboratorio Honda y el simulador pasan a Ajustes → Modo técnico.
+
+## [0.11.0] — 2026-12-20
+### Añadido
+- Emulador de la computadora del Civic para la PC (`tools/emulador-civic`): se hace pasar por tu ELM327 v2.1
+  con CAN de 29 bits y los mismos 38 PIDs, con valores que se mueven solos (calentamiento, ciclo de manejo,
+  cambios de marcha). Sólo necesita Python. Instrucciones para Windows en su README.
+- Conexión por WiFi (TCP) en OBD2 → «Escáner WiFi o emulador en la PC». Sirve para los ELM327 WiFi
+  (192.168.0.10:35000) y para el emulador.
+- El emulador ya trae lo de la v0.10.3: acepta el control de flujo (ATFCSH/ATFCSD/ATFCSM) y contesta los bloques
+  Honda largos (2660, 2662, 2613, 266D y 2240, 57 bytes en varias tramas) con los escaneos reales de un Civic 2013
+  de OBDb. El odómetro de ejemplo sale en 260,802 km.
+- Prueba automática que conecta la app al emulador: confirma que con 7DF en 29 bits todo da NO DATA (la falla
+  de la v0.10.0) y que con la v0.10.1 la prueba de velocidad después de una consulta Honda da lecturas válidas.
+
 ## [0.10.3] — 2026-12-19
 ### Corregido
 - Laboratorio Honda: las respuestas de tu Civic llegaban cortadas a 24 bytes (los escaneos reales de un

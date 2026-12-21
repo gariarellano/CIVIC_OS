@@ -9,6 +9,7 @@ import com.civicos.data.VehicleRepository
 import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
 import com.civicos.vehicle.bluetooth.BluetoothDeviceScanner
 import com.civicos.vehicle.obd.ObdLogEntry
+import com.civicos.vehicle.obd.WifiTcpTransport
 import com.civicos.vehicle.usb.UsbObdDevice
 import com.civicos.vehicle.usb.UsbObdDevices
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +46,22 @@ class ObdConnectionViewModel @Inject constructor(
             preferences.setObdAdapter(device.address, device.label)
             preferences.setDataSourceMode(DataSourceMode.OBD_BLUETOOTH)
         }
+    }
+
+    /**
+     * Usa un escáner WiFi o el emulador del Civic que corre en la PC
+     * (tools/emulador-civic). Devuelve false si la dirección no es válida.
+     */
+    fun selectWifi(host: String, portText: String): Boolean {
+        val port = portText.trim().toIntOrNull()
+        val cleanHost = host.trim()
+        if (cleanHost.isEmpty() || cleanHost.contains(' ') || port == null || port !in 1..65_535) return false
+        stopScan()
+        viewModelScope.launch {
+            preferences.setObdAdapter(WifiTcpTransport.address(cleanHost, port), "WiFi $cleanHost:$port")
+            preferences.setDataSourceMode(DataSourceMode.OBD_BLUETOOTH)
+        }
+        return true
     }
 
     val log: StateFlow<List<ObdLogEntry>> = repository.obdLog.entries

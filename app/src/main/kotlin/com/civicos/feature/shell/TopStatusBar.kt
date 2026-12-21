@@ -2,6 +2,11 @@ package com.civicos.feature.shell
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import com.civicos.core.designsystem.CivicPalette
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +28,6 @@ import androidx.compose.material.icons.outlined.GpsFixed
 import androidx.compose.material.icons.outlined.GpsOff
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.DropdownMenu
@@ -40,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
@@ -58,61 +61,105 @@ import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.UnitFormatter
 
-/** Barra superior: hora, marca CIVIC OS al centro y estado del sistema. */
+/** Alto de la barra superior. */
+val TopBarHeight = 68.dp
+
+/**
+ * Barra superior delgada: marca y hora a la izquierda, interruptor CONFORT / SPORT
+ * al centro y una sola etiqueta de fuente de datos con el estado del sistema a la derecha.
+ */
 @Composable
-fun TopStatusBar(state: VehicleUiState, onOpenObd: () -> Unit) {
+fun TopStatusBar(
+    state: VehicleUiState,
+    sportOn: Boolean,
+    onSportChange: (Boolean) -> Unit,
+    onOpenObd: () -> Unit,
+) {
     val colors = CivicTheme.colors
     Box(
         Modifier
             .fillMaxWidth()
-            .height(92.dp)
-            .background(Brush.verticalGradient(listOf(Color(0xFF111216), colors.background))),
+            .height(TopBarHeight)
+            .background(colors.surface),
     ) {
-        // Líneas rojas decorativas a los lados del logotipo.
         Canvas(Modifier.fillMaxSize()) {
-            val y = size.height * 0.80f
-            val cx = size.width / 2
-            val red = colors.primary
-            drawLine(Brush.horizontalGradient(listOf(Color.Transparent, red), startX = cx - 420f, endX = cx - 170f), Offset(cx - 420f, y), Offset(cx - 170f, y), strokeWidth = 3f)
-            drawLine(Brush.horizontalGradient(listOf(red, Color.Transparent), startX = cx + 170f, endX = cx + 420f), Offset(cx + 170f, y), Offset(cx + 420f, y), strokeWidth = 3f)
             drawLine(colors.outline, Offset(0f, size.height - 1), Offset(size.width, size.height - 1), strokeWidth = 1f)
         }
-        // Izquierda: hora y fecha
-        Row(Modifier.align(Alignment.CenterStart).padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text(TimeFormat.time(state.nowMs), color = colors.text, fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-                Text(TimeFormat.date(state.nowMs).replaceFirstChar { it.uppercase() }, color = colors.secondaryText, fontSize = 18.sp)
-            }
-            state.snapshot.outsideTempC?.let { t ->
-                Spacer(Modifier.width(24.dp))
-                Box(Modifier.width(1.dp).height(48.dp).background(colors.outline))
-                Spacer(Modifier.width(20.dp))
-                Icon(Icons.Outlined.Thermostat, null, tint = colors.secondaryText, modifier = Modifier.size(28.dp))
-                Text(UnitFormatter.temperature(t, state.preferences.units.temperature), color = colors.text, fontSize = 28.sp)
-            }
-        }
-        // Centro: marca
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Izquierda: marca, hora, fecha y temperatura exterior.
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 buildAnnotatedString {
-                    withStyle(SpanStyle(color = Color(0xFFE6E8EC))) { append("CIVIC ") }
+                    withStyle(SpanStyle(color = colors.text)) { append("CIVIC ") }
                     withStyle(SpanStyle(color = colors.primary)) { append("OS") }
                 },
-                fontSize = 40.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = 4.sp,
+                fontSize = 24.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = 2.sp,
             )
-            Text("Civic LX 2013", color = colors.secondaryText, fontSize = 16.sp, letterSpacing = 2.sp)
+            Spacer(Modifier.width(20.dp))
+            Text(TimeFormat.time(state.nowMs), color = colors.text, fontSize = 32.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(TimeFormat.date(state.nowMs).replaceFirstChar { it.uppercase() }, color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
+                state.snapshot.outsideTempC?.let { t ->
+                    Text(UnitFormatter.temperature(t, state.preferences.units.temperature), color = colors.secondaryText, fontSize = 16.sp)
+                }
+            }
         }
-        // Derecha: estado
-        Row(Modifier.align(Alignment.CenterEnd).padding(end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Centro: modo de manejo.
+        DriveModeSwitch(sportOn, onSportChange, Modifier.align(Alignment.Center))
+        // Derecha: una sola etiqueta de fuente de datos y el estado del sistema.
+        Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             DataSourceBadge(state.snapshot.source, stale = state.isStale)
-            Spacer(Modifier.width(12.dp))
-            ObdIndicator(state, onOpenObd)
-            Spacer(Modifier.width(8.dp))
+            // Con el simulador la etiqueta ya lo dice; el indicador OBD2 sólo sale con el escáner.
+            if (!state.snapshot.source.isSimulated) {
+                Spacer(Modifier.width(4.dp))
+                ObdIndicator(state, onOpenObd)
+            }
+            Spacer(Modifier.width(6.dp))
             SystemIcon(if (state.system.bluetoothOn) Icons.Outlined.Bluetooth else Icons.Outlined.BluetoothDisabled, state.system.bluetoothOn, "Bluetooth")
             SystemIcon(if (state.system.wifiConnected) Icons.Outlined.Wifi else Icons.Outlined.WifiOff, state.system.wifiConnected, "WiFi")
             SystemIcon(if (state.system.gpsEnabled) Icons.Outlined.GpsFixed else Icons.Outlined.GpsOff, state.system.gpsEnabled, "GPS")
             NotificationCenter(state)
         }
+    }
+}
+
+/** Interruptor de dos posiciones CONFORT / SPORT. */
+@Composable
+fun DriveModeSwitch(sportOn: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    val colors = CivicTheme.colors
+    Row(
+        modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(50))
+            .background(colors.card)
+            .border(1.dp, colors.outline, RoundedCornerShape(50))
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DriveModeOption("CONFORT", selected = !sportOn, color = CivicPalette.Accent) { onChange(false) }
+        DriveModeOption("SPORT", selected = sportOn, color = CivicPalette.Primary) { onChange(true) }
+    }
+}
+
+@Composable
+private fun DriveModeOption(label: String, selected: Boolean, color: Color, onClick: () -> Unit) {
+    val colors = CivicTheme.colors
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .widthIn(min = 128.dp)
+            .then(if (selected) Modifier.shadow(12.dp, RoundedCornerShape(50), ambientColor = color, spotColor = color) else Modifier)
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) color else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 22.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) Color.White else colors.secondaryText,
+            fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
+        )
     }
 }
 
@@ -143,7 +190,7 @@ private fun SystemIcon(icon: ImageVector, active: Boolean, description: String) 
     Icon(
         icon, contentDescription = description,
         tint = if (active) colors.text else colors.secondaryText.copy(alpha = 0.45f),
-        modifier = Modifier.padding(horizontal = 8.dp).size(30.dp),
+        modifier = Modifier.padding(horizontal = 7.dp).size(26.dp),
     )
 }
 
@@ -161,7 +208,7 @@ private fun NotificationCenter(state: VehicleUiState) {
                 if (count > 0) Icons.Outlined.NotificationsActive else Icons.Outlined.Notifications,
                 contentDescription = "Notificaciones",
                 tint = if (count > 0) colors.warning else colors.secondaryText,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(28.dp),
             )
             if (count > 0) {
                 Box(Modifier.clip(CircleShape).background(colors.primary).padding(horizontal = 8.dp, vertical = 2.dp)) {

@@ -26,6 +26,7 @@ import com.civicos.vehicle.usb.UsbSerialTransport
 import com.civicos.vehicle.obd.ObdCommunicationLog
 import com.civicos.vehicle.obd.ObdPollingConfig
 import com.civicos.vehicle.obd.ObdVehicleDataSource
+import com.civicos.vehicle.obd.WifiTcpTransport
 import com.civicos.vehicle.simulator.SimulatedVehicleDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -146,10 +147,15 @@ class VehicleRepository @Inject constructor(
             DataSourceMode.OBD_BLUETOOTH -> config.address?.let { address ->
                 ObdVehicleDataSource(
                     transportFactory = {
-                        // "usb:VVVV:PPPP" = escáner USB; cualquier otra cosa es una dirección Bluetooth.
+                        // "usb:VVVV:PPPP" = escáner USB; "tcp:host:puerto" = WiFi o emulador;
+                        // cualquier otra cosa es una dirección Bluetooth.
                         val usb = UsbObdDevices.parse(address)
-                        if (usb != null) UsbSerialTransport(context, usb.first, usb.second, config.name)
-                        else BluetoothClassicTransport(context, address, config.name)
+                        val tcp = WifiTcpTransport.parse(address)
+                        when {
+                            usb != null -> UsbSerialTransport(context, usb.first, usb.second, config.name)
+                            tcp != null -> WifiTcpTransport(tcp.first, tcp.second, config.name)
+                            else -> BluetoothClassicTransport(context, address, config.name)
+                        }
                     },
                     scope = scope,
                     config = ObdPollingConfig(fastIntervalMs = config.fastPollMs, autoReconnect = config.autoReconnect),
