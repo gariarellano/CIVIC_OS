@@ -44,6 +44,7 @@ import com.civicos.core.designsystem.LinearMeter
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.HealthScore
 import com.civicos.core.model.MaintenanceLevel
+import com.civicos.core.model.Severity
 import com.civicos.core.model.UnitFormatter
 import com.civicos.feature.shell.HealthTab
 import com.civicos.feature.shell.VehicleUiState
@@ -114,10 +115,17 @@ fun HealthSummaryScreen(state: VehicleUiState, onOpenTab: (HealthTab) -> Unit) {
                 val v = s.batteryVoltage
                 SummaryCard(
                     "Batería", Icons.Outlined.BatteryChargingFull,
-                    status = charging.label, statusColor = if (v == null) colors.secondaryText else colors.severity(charging.severity),
+                    status = when {
+                        v == null -> "N/D"
+                        charging.severity == Severity.DANGER -> "Falla"
+                        charging.severity == Severity.WARNING -> "Revisar"
+                        else -> "Normal"
+                    },
+                    statusColor = if (v == null) colors.secondaryText else colors.severity(charging.severity),
                     onClick = { onOpenTab(HealthTab.BATTERY) }, modifier = Modifier.weight(1f),
                 ) {
                     BigValue(UnitFormatter.voltage(v), color = if (v == null) colors.secondaryText else colors.severity(charging.severity))
+                    Text(charging.label, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val b = state.battery
                     Text(
                         "Mín. ${UnitFormatter.voltage(b.minVoltage)} · máx. ${UnitFormatter.voltage(b.maxVoltage)}",
@@ -211,7 +219,8 @@ private fun SummaryCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = colors.secondaryText, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
-            Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
+            Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.width(10.dp))
             Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         }
         Spacer(Modifier.height(10.dp))

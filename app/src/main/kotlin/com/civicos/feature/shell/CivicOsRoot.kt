@@ -157,7 +157,7 @@ fun MainShell(
                         nav.navigateSingle(Routes.health(HealthTab.MAINTENANCE))
                     },
                     onDismiss = maintenance::dismissReminder,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 20.dp),
                 )
             }
 

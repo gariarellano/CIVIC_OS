@@ -39,6 +39,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -142,7 +143,7 @@ fun VehicleStatusCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modi
             else RangeEstimator.estimateRangeKm(s.fuelLevelPercent, tankLiters = tank)
             StatusTile(
                 Icons.Outlined.LocalGasStation, UnitFormatter.distance(range, units.distance),
-                "Tanque ${UnitFormatter.percent(s.fuelLevelPercent)}", colors.text, Modifier.weight(1f),
+                UnitFormatter.percent(s.fuelLevelPercent), colors.text, Modifier.weight(1f),
             )
             val coolant = s.coolantTempC
             StatusTile(
@@ -174,7 +175,7 @@ private fun StatusTile(icon: ImageVector, value: String, caption: String, valueC
         Icon(icon, null, tint = colors.secondaryText, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(4.dp))
         Text(value, color = valueColor, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Clip)
-        Text(caption, color = colors.secondaryText, fontSize = 14.sp, maxLines = 1)
+        Text(caption, color = colors.secondaryText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -216,7 +217,10 @@ fun FavoritesCard(
                         }
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(shortcut.label, color = colors.text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        shortcut.label, color = colors.text, fontSize = 14.sp, lineHeight = 16.sp,
+                        maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
