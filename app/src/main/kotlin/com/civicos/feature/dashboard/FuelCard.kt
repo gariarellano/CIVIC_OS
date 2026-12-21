@@ -54,7 +54,15 @@ import kotlin.math.sin
  * tamaño de tanque elegido en Ajustes.
  */
 @Composable
-fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun FuelCard(
+    levelPercent: Double?,
+    tankLiters: Double,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Versión grande de Inicio: % gigante, litros y autonomía. */
+    large: Boolean = false,
+    rangeText: String? = null,
+) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
     val low = levelPercent != null && levelPercent <= WarningEvaluator.LOW_FUEL_PERCENT
@@ -136,35 +144,83 @@ fun FuelCard(levelPercent: Double?, tankLiters: Double, onClick: () -> Unit, mod
                     drawRect(colors.danger.copy(alpha = 0.6f * pulse), Offset.Zero, Size(w, h), style = Stroke(width = 3.dp.toPx()))
                 }
             }
-            Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.LocalGasStation, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(36.dp))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    // Arriba lo que falta para llenar (el ícono ya dice que es la gasolina);
-                    // abajo el % y lo que hay. Dos renglones: caben en la altura fija de la tarjeta.
-                    Text(
-                        when {
-                            missing == null -> "Gasolina"
-                            low -> "RESERVA · faltan ≈ ${missing.roundToInt()} L"
-                            else -> "Faltan ≈ ${missing.roundToInt()} L"
-                        },
-                        // Blanco suave: el gris se pierde sobre el líquido verde.
-                        color = if (low) colors.danger else colors.text.copy(alpha = 0.9f),
-                        fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
-                        modifier = Modifier.graphicsLayer { alpha = pulse },
-                    )
-                    Row(verticalAlignment = Alignment.Bottom) {
+            if (large) {
+                FuelLargeContent(levelPercent, liters, missing, low, pulse, rangeText)
+            } else {
+                Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.LocalGasStation, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(36.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        // Arriba lo que falta para llenar (el ícono ya dice que es la gasolina);
+                        // abajo el % y lo que hay. Dos renglones: caben en la altura fija de la tarjeta.
                         Text(
-                            levelPercent?.let { "${it.roundToInt()}%" } ?: "N/D",
-                            color = if (levelPercent == null) colors.secondaryText else colors.text,
-                            fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            when {
+                                missing == null -> "Gasolina"
+                                low -> "RESERVA · faltan ≈ ${missing.roundToInt()} L"
+                                else -> "Faltan ≈ ${missing.roundToInt()} L"
+                            },
+                            // Blanco suave: el gris se pierde sobre el líquido verde.
+                            color = if (low) colors.danger else colors.text.copy(alpha = 0.9f),
+                            fontSize = 16.sp, fontWeight = if (low) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
+                            modifier = Modifier.graphicsLayer { alpha = pulse },
                         )
-                        if (liters != null) {
-                            Spacer(Modifier.width(10.dp))
-                            Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                levelPercent?.let { "${it.roundToInt()}%" } ?: "N/D",
+                                color = if (levelPercent == null) colors.secondaryText else colors.text,
+                                fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            )
+                            if (liters != null) {
+                                Spacer(Modifier.width(10.dp))
+                                Text("hay ≈ ${liters.roundToInt()} L", color = colors.text.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, modifier = Modifier.padding(bottom = 4.dp))
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Contenido de la tarjeta grande de Inicio, encima del líquido. */
+@Composable
+private fun FuelLargeContent(
+    levelPercent: Double?,
+    liters: Double?,
+    missing: Double?,
+    low: Boolean,
+    pulse: Float,
+    rangeText: String?,
+) {
+    val colors = CivicTheme.colors
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.LocalGasStation, null, tint = Color.White, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (low) "RESERVA" else "GASOLINA",
+                color = if (low) colors.danger else Color.White,
+                fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp,
+                modifier = Modifier.weight(1f).graphicsLayer { alpha = pulse },
+            )
+            if (rangeText != null) {
+                Text(rangeText, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                levelPercent?.let { "${it.roundToInt()}" } ?: "N/D",
+                color = if (levelPercent == null) colors.secondaryText else Color.White,
+                fontSize = 76.sp, fontWeight = FontWeight.Black, maxLines = 1, lineHeight = 76.sp,
+            )
+            if (levelPercent != null) {
+                Text("%", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp, start = 2.dp))
+            }
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(bottom = 10.dp)) {
+                if (liters != null) Text("hay ≈ ${liters.roundToInt()} L", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (missing != null) Text("faltan ≈ ${missing.roundToInt()} L", color = Color.White.copy(alpha = 0.85f), fontSize = 16.sp, maxLines = 1)
             }
         }
     }

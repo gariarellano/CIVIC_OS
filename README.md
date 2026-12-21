@@ -4,7 +4,7 @@
 
 **Smart Vehicle System para Honda Civic 2013** · infoentretenimiento, diagnóstico y Modo Sport
 
-![versión](https://img.shields.io/badge/versión-0.12.0-E3202E)
+![versión](https://img.shields.io/badge/versión-0.12.1-E3202E)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
@@ -38,7 +38,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 
 | Sección | Qué hay |
 |---|---|
-| **Inicio** | Foto del Civic con velocidad, RPM, marcha y luces de cambio; tarjeta Modo Sport; estado del auto (autonomía, motor, batería); música, mapa y favoritos. |
+| **Inicio** | Foto del Civic con velocidad, RPM, marcha y luces de cambio; tarjeta Modo Sport; gasolina en grande con autonomía; estado del auto; música y favoritos. |
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |
