@@ -86,46 +86,72 @@ import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.SpeedUnit
 import com.civicos.core.model.UnitFormatter
 import com.civicos.core.model.WarningEvaluator
+import com.civicos.feature.shell.Routes
 import com.civicos.feature.shell.VehicleTab
+import com.civicos.launcher.DockShortcut
 import com.civicos.feature.shell.VehicleUiState
 import com.civicos.launcher.LauncherViewModel
 import com.civicos.media.NowPlayingCard
 import java.util.Locale
 
-/** Pantalla de inicio (diseño negro/rojo con la foto real del vehículo). */
+/**
+ * Pantalla de inicio: tablero con la foto real y luces de cambio, música y mapa abajo;
+ * a la derecha el Modo Sport, el estado del auto y las apps favoritas.
+ */
 @Composable
 fun HomeScreen(
     state: VehicleUiState,
     launcher: LauncherViewModel,
-    onOpenVehicleTab: (VehicleTab) -> Unit,
+    sportOn: Boolean,
+    onSportChange: (Boolean) -> Unit,
+    onOpenRoute: (String) -> Unit,
     onOpenNavigation: () -> Unit,
+    onOpenShortcut: (DockShortcut) -> Unit,
 ) {
     val nowPlaying by launcher.nowPlaying.collectAsStateWithLifecycle()
     val hasMediaPermission by launcher.hasMediaPermission.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val apps by launcher.apps.collectAsStateWithLifecycle()
+    val choices by launcher.dockChoices.collectAsStateWithLifecycle()
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Se reconstruye al despertar el estéreo para repetir la presentación.
             key(IntroState.wakeEpoch) {
-                HeroCluster(state, { onOpenVehicleTab(VehicleTab.MAINTENANCE) }, Modifier.weight(1f).fillMaxHeight())
+                HeroCluster(
+                    state,
+                    { onOpenRoute(Routes.vehicle(VehicleTab.MAINTENANCE)) },
+                    Modifier.fillMaxWidth().weight(1f),
+                )
             }
-            StatColumn(state, onOpenVehicleTab, Modifier.width(300.dp).fillMaxHeight())
+            Row(Modifier.fillMaxWidth().height(184.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                NowPlayingCard(
+                    nowPlaying = nowPlaying,
+                    hasPermission = hasMediaPermission,
+                    onRequestPermission = launcher::openMediaPermission,
+                    onPlayPause = launcher::playPause,
+                    onNext = launcher::next,
+                    onPrevious = launcher::previous,
+                    onOpenSource = launcher::openMediaSource,
+                    modifier = Modifier.weight(1.25f).fillMaxHeight(),
+                )
+                MapCard(onClick = onOpenNavigation, modifier = Modifier.weight(1f).fillMaxHeight())
+            }
         }
-        Row(Modifier.fillMaxWidth().height(176.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NowPlayingCard(
-                nowPlaying = nowPlaying,
-                hasPermission = hasMediaPermission,
-                onRequestPermission = launcher::openMediaPermission,
-                onPlayPause = launcher::playPause,
-                onNext = launcher::next,
-                onPrevious = launcher::previous,
-                onOpenSource = launcher::openMediaSource,
-                modifier = Modifier.weight(1.35f).fillMaxHeight(),
+        Column(Modifier.width(340.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SportCard(sportOn, onSportChange, onOpenDashboard = { onOpenRoute(Routes.sport()) })
+            VehicleStatusCard(state, onClick = { onOpenRoute(Routes.health()) }, modifier = Modifier.fillMaxWidth())
+            FavoritesCard(
+                shortcuts = HOME_FAVORITES,
+                iconFor = { launcher.iconFor(it, apps, choices) },
+                onOpen = onOpenShortcut,
+                onLongPress = launcher::repickShortcut,
+                modifier = Modifier.fillMaxWidth().weight(1f),
             )
-            ConsumptionCard(state, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f).fillMaxHeight())
-            MapCard(onClick = onOpenNavigation, modifier = Modifier.width(300.dp).fillMaxHeight())
         }
     }
 }
+
+/** Accesos de la tarjeta Favoritos (reemplaza al dock inferior). */
+private val HOME_FAVORITES = listOf(DockShortcut.MAPS, DockShortcut.WAZE, DockShortcut.ANDROID_AUTO, DockShortcut.CAMERA)
 
 @Composable
 private fun HeroCluster(state: VehicleUiState, onOpenMaintenance: () -> Unit, modifier: Modifier) {
@@ -198,8 +224,12 @@ private fun HeroCluster(state: VehicleUiState, onOpenMaintenance: () -> Unit, mo
                 modifier = Modifier.size(230.dp),
             )
         }
+        ShiftLights(
+            rpm = s.rpm,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        )
         state.nextService?.let { next ->
-            ServicePill(next, onClick = onOpenMaintenance, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+            ServicePill(next, onClick = onOpenMaintenance, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 34.dp))
         }
         val warning = state.warnings.firstOrNull()
         if (warning != null) {
@@ -365,110 +395,6 @@ private fun GearBadge(state: VehicleUiState, modifier: Modifier) {
             color = if (gear != null) colors.primary else colors.secondaryText,
             fontSize = if (gear != null) 30.sp else 16.sp,
             fontWeight = FontWeight.Black,
-        )
-    }
-}
-
-@Composable
-private fun StatColumn(state: VehicleUiState, onOpenVehicleTab: (VehicleTab) -> Unit, modifier: Modifier) {
-    val colors = CivicTheme.colors
-    val s = state.snapshot
-    val units = state.preferences.units
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Con tus viajes registrados se usa tu consumo real; si no, el nominal del Civic 2013.
-        val personal = state.personalLitersPer100Km
-        val tank = state.preferences.tankLiters
-        val range = if (personal != null) RangeEstimator.estimateRangeKm(s.fuelLevelPercent, personal, tank) else RangeEstimator.estimateRangeKm(s.fuelLevelPercent, tankLiters = tank)
-        StatCard(
-            Icons.Outlined.Route, if (personal != null) "Autonomía (tu consumo)" else "Autonomía (estimada)",
-            UnitFormatter.distance(rememberCountUp(range), units.distance), Modifier.weight(1f),
-        ) { onOpenVehicleTab(VehicleTab.TRIPS) }
-        FuelCard(s.fuelLevelPercent, state.preferences.tankLiters, onClick = { onOpenVehicleTab(VehicleTab.TRIPS) }, modifier = Modifier.weight(1f))
-        val coolant = s.coolantTempC
-        StatCard(
-            Icons.Outlined.DeviceThermostat, "Temp. motor", UnitFormatter.temperature(rememberCountUp(coolant), units.temperature), Modifier.weight(1f),
-            blink = coolant != null && coolant >= WarningEvaluator.OVERHEAT_C,
-            valueColor = when {
-                coolant == null -> colors.secondaryText
-                coolant >= WarningEvaluator.OVERHEAT_C -> colors.danger
-                coolant >= 100 -> colors.warning
-                else -> colors.text
-            },
-        ) { onOpenVehicleTab(VehicleTab.DIAGNOSTICS) }
-        val v = s.batteryVoltage
-        val assessment = BatteryHealthEvaluator.assess(v, s.engineRunning)
-        StatCard(
-            Icons.Outlined.BatteryChargingFull, "Voltaje", UnitFormatter.voltage(rememberCountUp(v)), Modifier.weight(1f),
-            valueColor = if (v == null) colors.secondaryText else colors.severity(assessment.severity),
-            blink = assessment == ChargingAssessment.DISCHARGED || assessment == ChargingAssessment.NOT_CHARGING,
-        ) { onOpenVehicleTab(VehicleTab.BATTERY) }
-    }
-}
-
-@Composable
-private fun StatCard(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier,
-    valueColor: Color = CivicTheme.colors.text,
-    meter: Float? = null,
-    meterColor: Color = CivicTheme.colors.success,
-    /** Parpadeo en rojo para alertas críticas (sobrecalentamiento, batería). */
-    blink: Boolean = false,
-    onClick: () -> Unit,
-) {
-    val blinkAlpha = rememberBlink(blink)
-    val colors = CivicTheme.colors
-    CivicCard(modifier.fillMaxWidth(), onClick = onClick, padding = 12.dp) {
-        Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = colors.text.copy(alpha = 0.9f), modifier = Modifier.size(40.dp))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(label, color = colors.secondaryText, fontSize = 16.sp, maxLines = 1)
-                Text(value, color = valueColor, fontSize = 28.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.graphicsLayer { alpha = blinkAlpha })
-                if (meter != null) {
-                    Spacer(Modifier.height(4.dp))
-                    LinearMeter(meter, meterColor, height = 6.dp)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConsumptionCard(state: VehicleUiState, onClick: () -> Unit, modifier: Modifier) {
-    val colors = CivicTheme.colors
-    val s = state.snapshot
-    val distanceUnit = state.preferences.units.distance
-    val economyUnit = UnitFormatter.economyUnit(distanceUnit)
-    val instant = rememberCountUp(FuelEconomy.instantKmPerLiter(s.speedKmh, s.fuelRateLitersPerHour))
-    val idle = s.engineRunning == true && (s.speedKmh ?: 0.0) < FuelEconomy.MIN_SPEED_KMH
-    val trip = state.currentTrip
-    CivicCard(modifier, onClick = onClick, padding = 14.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.LocalGasStation, null, tint = colors.primary, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(10.dp))
-            Text("Consumo", color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.weight(1f))
-            if (s.source.isSimulated) Text("SIMULADO", color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        }
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.Bottom) {
-            val (value, unit) = when {
-                instant != null -> UnitFormatter.economy(instant, distanceUnit) to economyUnit
-                idle -> UnitFormatter.decimal(s.fuelRateLitersPerHour, 1) to "L/h"
-                else -> UnitFormatter.NOT_AVAILABLE to ""
-            }
-            Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE) colors.secondaryText else colors.text, fontSize = 46.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Spacer(Modifier.width(6.dp))
-            Text(if (idle && instant == null) "$unit · ralentí" else unit, color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        Text(
-            if (trip == null) "Sin viaje en curso"
-            else "Viaje: ${UnitFormatter.decimal(UnitFormatter.convertDistance(trip.distanceKm, distanceUnit), 1)} ${distanceUnit.symbol} · " +
-                "prom. ${UnitFormatter.economy(trip.averageKmPerLiter, distanceUnit)} $economyUnit",
-            color = colors.secondaryText, fontSize = 16.sp, maxLines = 1,
         )
     }
 }

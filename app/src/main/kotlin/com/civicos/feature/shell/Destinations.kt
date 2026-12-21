@@ -2,28 +2,44 @@ package com.civicos.feature.shell
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Navigation
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.ui.graphics.vector.ImageVector
 
 object Routes {
     const val HOME = "home"
-    const val VEHICLE = "vehicle"
-    const val VEHICLE_TAB = "vehicle?tab={tab}"
+    const val SPORT = "sport?tab={tab}"
+    const val HEALTH = "health?tab={tab}"
+    const val TRIPS = "trips"
     const val SETTINGS = "settings"
     const val OBD = "obd"
     const val DEVELOPER = "developer"
+    const val HONDA_LAB = "honda_lab"
     const val APPS = "apps"
     const val MEDIA = "media"
     const val PENDING = "pending/{feature}"
 
-    fun vehicle(tab: VehicleTab) = "vehicle?tab=${tab.name}"
+    fun sport(tab: SportTab = SportTab.DASHBOARD) = "sport?tab=${tab.name}"
+    fun health(tab: HealthTab = HealthTab.SUMMARY) = "health?tab=${tab.name}"
     fun pending(feature: PendingFeature) = "pending/${feature.name}"
+
+    /** Las pestañas del antiguo menú Vehículo ahora viven en Sport, Salud, Viajes y Ajustes. */
+    fun vehicle(tab: VehicleTab): String = when (tab) {
+        VehicleTab.DIAGNOSTICS -> health(HealthTab.CODES)
+        VehicleTab.MAINTENANCE -> health(HealthTab.MAINTENANCE)
+        VehicleTab.BATTERY -> health(HealthTab.BATTERY)
+        VehicleTab.TRIPS -> TRIPS
+        VehicleTab.HONDA -> HONDA_LAB
+        VehicleTab.PERFORMANCE -> sport(SportTab.LAUNCH)
+        VehicleTab.SPORT -> sport(SportTab.DASHBOARD)
+    }
 }
 
+/** Pantallas del antiguo menú Vehículo (se conserva para los accesos directos). */
 enum class VehicleTab(val label: String) {
     DIAGNOSTICS("Diagnóstico"),
     MAINTENANCE("Mantenimiento"),
@@ -34,13 +50,27 @@ enum class VehicleTab(val label: String) {
     SPORT("Deportivo"),
 }
 
-/** Menú lateral persistente (íconos grandes para usarse manejando). */
-enum class RailDestination(val label: String, val icon: ImageVector, val route: String?) {
+/** Pestañas de la sección Sport. */
+enum class SportTab(val label: String) {
+    DASHBOARD("Turbo y sonido"),
+    LAUNCH("0 a 100 km/h"),
+}
+
+/** Pestañas de la sección Salud del auto. */
+enum class HealthTab(val label: String) {
+    SUMMARY("Resumen"),
+    CODES("Códigos y datos"),
+    BATTERY("Batería"),
+    MAINTENANCE("Mantenimiento"),
+}
+
+/** Menú lateral: seis secciones y Ajustes al fondo (íconos grandes para usarse manejando). */
+enum class RailDestination(val label: String, val icon: ImageVector, val route: String) {
     HOME("Inicio", Icons.Outlined.Home, Routes.HOME),
-    VEHICLE("Vehículo", Icons.Outlined.DirectionsCar, Routes.vehicle(VehicleTab.DIAGNOSTICS)),
-    /** Abre la app de navegación elegida (Maps/Waze); no tiene pantalla propia. */
-    NAVIGATION("Navegación", Icons.Outlined.Navigation, null),
-    MUSIC("Música", Icons.Outlined.LibraryMusic, Routes.MEDIA),
+    SPORT("Sport", Icons.Outlined.Speed, Routes.sport()),
+    HEALTH("Salud", Icons.Outlined.MonitorHeart, Routes.health()),
+    TRIPS("Viajes", Icons.Outlined.Route, Routes.TRIPS),
+    MUSIC("Media", Icons.Outlined.LibraryMusic, Routes.MEDIA),
     APPS("Apps", Icons.Outlined.Apps, Routes.APPS),
     SETTINGS("Ajustes", Icons.Outlined.Settings, Routes.SETTINGS),
     ;
@@ -48,10 +78,12 @@ enum class RailDestination(val label: String, val icon: ImageVector, val route: 
     companion object {
         fun forRoute(route: String?): RailDestination = when {
             route == null || route == Routes.HOME -> HOME
-            route.startsWith(Routes.VEHICLE) -> VEHICLE
+            route.startsWith("sport") -> SPORT
+            route.startsWith("health") -> HEALTH
+            route == Routes.TRIPS -> TRIPS
             route == Routes.MEDIA -> MUSIC
             route == Routes.APPS || route == Routes.PENDING -> APPS
-            route == Routes.SETTINGS || route == Routes.OBD || route == Routes.DEVELOPER -> SETTINGS
+            route == Routes.SETTINGS || route == Routes.OBD || route == Routes.DEVELOPER || route == Routes.HONDA_LAB -> SETTINGS
             else -> HOME
         }
     }

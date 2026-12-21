@@ -44,3 +44,7 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
     dígitos = 18 00 0x yz, nadie contesta). La app lo alcanza con `WifiTcpTransport`
     (dirección guardada como `tcp:host:puerto`). `CivicEmulatorIntegrationTest` lo arranca y se salta
     si no hay Python.
+- v0.12: la navegación se agrupa por lo que busca el conductor (Inicio, Sport, Salud, Viajes, Media, Apps) en
+  vez de por módulo técnico. Las rutas viejas `Routes.vehicle(VehicleTab)` se conservan y llevan a la nueva
+  sección. El modo CONFORT / SPORT reutiliza la preferencia `sportSoundEnabled` y cambia `primary` del tema
+  sólo dentro del shell. El puntaje de salud vive en `core:model` (`HealthScore`) con pruebas JVM.

@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.DeveloperMode
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -63,6 +64,7 @@ fun SettingsScreen(
     launcher: com.civicos.launcher.LauncherViewModel,
     onOpenObd: () -> Unit,
     onOpenDeveloper: () -> Unit,
+    onOpenHondaLab: () -> Unit,
     viewModel: SettingsViewModel = hiltViewModel(),
     maintenance: MaintenanceViewModel = hiltViewModel(),
 ) {
@@ -120,8 +122,8 @@ fun SettingsScreen(
                 subtitle = "Requiere acceso a notificaciones para leer la canción actual",
             ) { CivicButton("Permitir", onClick = launcher::openMediaPermission, icon = Icons.Outlined.MusicNote, outlined = true) }
             SettingRow(
-                "Accesos del dock",
-                subtitle = "Mantén presionado un acceso del dock para cambiar su app. Aquí puedes borrar todas las elecciones.",
+                "Apps favoritas",
+                subtitle = "Mantén presionado un favorito en Inicio para cambiar su app. Aquí puedes borrar todas las elecciones.",
             ) { CivicButton("Restablecer", onClick = launcher::resetDockChoices, icon = Icons.Outlined.RestartAlt, outlined = true) }
         }
 
@@ -168,8 +170,18 @@ fun SettingsScreen(
             }
             SwitchRow("Reconexión automática", prefs.obdAutoReconnect, viewModel::setAutoReconnect, subtitle = "Reintenta con espera creciente hasta 30 s")
             Spacer(Modifier.height(6.dp))
+            CivicButton("Conexión OBD2", onClick = onOpenObd, icon = Icons.Outlined.Bluetooth)
+        }
+
+        CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Modo técnico")
+            Text(
+                "Herramientas para investigar el auto. No hacen falta para el uso diario.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+            )
+            Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CivicButton("Conexión OBD2", onClick = onOpenObd, icon = Icons.Outlined.Bluetooth)
+                CivicButton("Laboratorio Honda", onClick = onOpenHondaLab, icon = Icons.Outlined.Science, outlined = true)
                 CivicButton("Simulador / desarrollador", onClick = onOpenDeveloper, icon = Icons.Outlined.DeveloperMode, outlined = true)
             }
         }
