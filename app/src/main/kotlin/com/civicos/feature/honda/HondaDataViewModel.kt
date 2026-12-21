@@ -33,6 +33,8 @@ data class DidProbe(
     val result: EnhancedReadResult,
     val attempts: List<Pair<EcuRoute, EnhancedReadResult>>,
     val atMs: Long,
+    /** Líneas crudas del escáner por ruta, tal como llegaron. */
+    val rawLines: Map<EcuRoute, List<String>> = emptyMap(),
 )
 
 data class AdapterInfo(
@@ -125,17 +127,22 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
 
     private fun orderedRoutes(did: HondaDid): List<EcuRoute> {
         val preferred = preferredPcmRoute
-        return if (preferred != null && preferred in did.routes) listOf(preferred) + (did.routes - preferred) else did.routes
+        // En un auto de 29 bits la ruta 7E0 (11 bits) no existe: ni se intenta.
+        val routes = if (repository.obdSource.value?.is29BitBus == true) did.routes - EcuRoute.PCM_11 else did.routes
+        if (routes.isEmpty()) return did.routes.take(1)
+        return if (preferred != null && preferred in routes) listOf(preferred) + (routes - preferred) else routes
     }
 
     private suspend fun probe(did: HondaDid): DidProbe {
         val attempts = mutableListOf<Pair<EcuRoute, EnhancedReadResult>>()
+        val raw = mutableMapOf<EcuRoute, List<String>>()
         _state.update { it.copy(labBusyDid = did.did) }
         for (route in orderedRoutes(did)) {
             val source = repository.obdSource.value
             val result = source?.readOnRoute(route, did.did)
                 ?: EnhancedReadResult.Failure("Disponible sólo con el adaptador OBD2 real")
             attempts += route to result
+            source?.lastRawLines?.let { raw[route] = it }
             if (result is EnhancedReadResult.Value) {
                 if (route == EcuRoute.PCM_11 || route == EcuRoute.PCM_29) preferredPcmRoute = route
                 break
@@ -147,7 +154,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
             ?: attempts.firstOrNull { it.second is EnhancedReadResult.Incomplete }
             ?: attempts.firstOrNull { it.second is EnhancedReadResult.Negative }
             ?: attempts.last()
-        val probe = DidProbe(best.first.takeIf { best.second is EnhancedReadResult.Value }, best.second, attempts, System.currentTimeMillis())
+        val probe = DidProbe(best.first.takeIf { best.second is EnhancedReadResult.Value }, best.second, attempts, System.currentTimeMillis(), raw)
         _state.update { it.copy(labResults = it.labResults + (did.did to probe), labBusyDid = null) }
         return probe
     }
@@ -221,7 +228,10 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         for (did in catalog) {
             val p = s.labResults[did.did] ?: continue
             appendLine("22 ${did.hexId} [${did.title}]")
-            p.attempts.forEach { (route, r) -> appendLine("  ${route.shortLabel}: ${describeResult(r)}") }
+            p.attempts.forEach { (route, r) ->
+                appendLine("  ${route.shortLabel}: ${describeResult(r)}")
+                p.rawLines[route]?.let { lines -> appendLine("    crudo: " + lines.joinToString(" | ")) }
+            }
             val data = (p.result as? EnhancedReadResult.Value)?.data
             if (data != null) did.signals.forEach { sig ->
                 appendLine("  ${sig.label}: ${sig.decode(data)?.let { "%.${sig.decimals}f".format(it) } ?: "N/D"} ${sig.unit}")

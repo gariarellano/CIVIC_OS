@@ -303,8 +303,8 @@ private fun SignalsSection(ui: HondaDataUiState, canInteract: Boolean, viewModel
         Text("Cómo leer esta sección", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Text(
-            "Cada consulta se prueba primero por 7E0 (11 bits, la que ya contestó tu Civic) y luego por DA0E (29 bits, la que documenta la comunidad). " +
-                "Un valor sólo se da por bueno cuando coincide con el tablero.",
+            "Tu Civic habla CAN de 29 bits, así que las consultas van por DA0E (motor) y DA1D (transmisión). " +
+                "Los números salen en ámbar porque ninguno está confirmado: sólo se dan por buenos cuando coinciden con el tablero.",
             style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
         )
         Spacer(Modifier.height(10.dp))
@@ -379,11 +379,19 @@ private fun DidCard(
             }
             Spacer(Modifier.height(6.dp))
             Text(did.description, color = colors.secondaryText, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (value != null && did.bytesNeeded > value.data.size) {
+                Spacer(Modifier.height(8.dp))
+                InfoBanner(
+                    "Llegaron ${value.data.size} bytes y la definición necesita ${did.bytesNeeded}. " +
+                        "Los escaneos reales del Civic 2013 traen 54: la respuesta se cortó en el escáner. Copia el reporte y mándamelo.",
+                    colors.warning, Icons.Outlined.WarningAmber,
+                )
+            }
             if (did.signals.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 did.signals.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { sig -> SignalTile(sig, value?.data, Modifier.weight(1f)) }
+                        row.forEach { sig -> SignalTile(sig, value?.data?.takeIf { did.bytesNeeded <= it.size }, Modifier.weight(1f)) }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -434,11 +442,8 @@ private fun SignalTile(sig: BitSignal, data: IntArray?, modifier: Modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 decoded?.let { formatSignal(it, sig.decimals) } ?: UnitFormatter.NOT_AVAILABLE,
-                color = when {
-                    decoded == null -> colors.secondaryText
-                    doubtful -> colors.warning
-                    else -> colors.text
-                },
+                // Nada está confirmado con el tablero todavía: se muestra en ámbar.
+                color = if (decoded == null) colors.secondaryText else colors.warning,
                 fontSize = 24.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
             )
             if (decoded != null && sig.unit.isNotEmpty()) {
@@ -449,6 +454,9 @@ private fun SignalTile(sig: BitSignal, data: IntArray?, modifier: Modifier) {
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.Outlined.WarningAmber, "Valor fuera de rango", tint = colors.warning, modifier = Modifier.size(18.dp))
             }
+        }
+        if (decoded != null) {
+            Text(if (doubtful) "fuera de rango" else "sin confirmar", color = colors.warning, fontSize = 12.sp, maxLines = 1)
         }
     }
 }

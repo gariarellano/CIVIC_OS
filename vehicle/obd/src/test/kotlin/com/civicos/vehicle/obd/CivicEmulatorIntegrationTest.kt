@@ -93,6 +93,13 @@ class CivicEmulatorIntegrationTest {
             val lab = source.readOnRoute(EcuRoute.PCM_29, 0x2241)
             assertEquals(EnhancedReadResult.Value(0x2241, intArrayOf(0x01, 0x00, 0x00)), lab)
 
+            // Bloque largo (57 bytes, varias tramas ISO-TP con ATH1): el odómetro del escaneo de OBDb.
+            val odo = source.readOnRoute(EcuRoute.PCM_29, 0x2660)
+            assertTrue("Respuesta: $odo", odo is EnhancedReadResult.Value)
+            val data = (odo as EnhancedReadResult.Value).data
+            assertEquals(54, data.size)
+            assertEquals(260_802.0, HondaSignalCatalog.ODOMETER_RUNTIME.signals.first { it.id == "odometer" }.decode(data)!!, 0.0)
+
             val result = source.benchmark(listOf("010C", "010D"), durationMs = 3_000)!!
             assertEquals(0, result.noData)
             assertEquals(0, result.errors + result.timeouts)

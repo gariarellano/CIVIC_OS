@@ -59,9 +59,23 @@ FUNCTIONAL_29 = 0x18DB33F1
 # En 11 bits (sólo con --bus 11): 7DF funcional, 7E0 motor, respuesta 7E8.
 FUNCTIONAL_11, ECM_11_REQ, ECM_11_RESP = 0x7DF, 0x7E0, 0x7E8
 
-# Bloques Honda (servicio 0x22) que tu Civic ya contestó en el Laboratorio Honda.
+def _hex(text):
+    return list(bytes.fromhex(text))
+
+
+# Bloques Honda (servicio 0x22). 2241 y 2242: lo que tu Civic ya contestó en el Laboratorio Honda.
+# 2660, 2662, 2613, 266D y 2240: escaneos reales de un Civic 2013 publicados en OBDb
+# (github.com/OBDb/Honda-Civic, CC BY-SA 4.0), los mismos que usan las pruebas de la app.
 HONDA_DIDS = {
-    ECM: {0x2241: [0x01, 0x00, 0x00], 0x2242: [0x00, 0x00, 0x00]},
+    ECM: {
+        0x2241: [0x01, 0x00, 0x00],
+        0x2242: [0x00, 0x00, 0x00],
+        0x2660: _hex("801FFFF3F7F3000000000000000000000000000B111E0001000400404083000101B1000008E2053C05A00003FAC2003200080000019E"),
+        0x2662: _hex("2F0030017F84000000007D89061A00000000000000000000010100000028282800000000007F004942014E01061F0000000000420000"),
+        0x2613: _hex("FFE0000000F00086007F4EBE02ED28010D0000000000000000000000000000000000000000000000000000000000FF61000000000000"),
+        0x266D: _hex("FF0000E50000705B132E00D9000000000000000000000000000000000000118588000071009A00000000000000000000000000000000"),
+        0x2240: _hex("FFFFFC008000000100000000FFFF2868BBB3326576FD0000000000000000000000000000"),
+    },
     TCM: {},
 }
 
@@ -463,6 +477,9 @@ class Elm327:
         if a in ("H0", "H1"):
             self.headers = a == "H1"
             return "OK"
+        if a.startswith("FCSH") or a.startswith("FCSD") or a.startswith("FCSM"):
+            # Control de flujo ISO-TP (v0.10.3 pide 20 ms entre tramas): se acepta y no cambia nada aquí.
+            return "OK"
         if a in ("AT0", "AT1", "AT2", "M0", "M1", "CAF1", "CAF0", "PC", "R1", "R0") or (a.startswith("ST") and len(a) == 4):
             return "OK"
         if a.startswith("SP") or a.startswith("TP"):
@@ -641,7 +658,7 @@ class Elm327:
         if self.headers:
             out = [hdr + sep + self.fmt([0x10 | (n >> 8), n & 0xFF] + chunks[0])]
             for i, c in enumerate(chunks[1:], start=1):
-                out.append(hdr + sep + self.fmt([0x20 | (i & 0x0F)] + c + [0x00] * (7 - len(c))))
+                out.append(hdr + sep + self.fmt([0x20 | (i & 0x0F)] + c + [0x55] * (7 - len(c))))
             return out
         out = ["%03X" % n]
         for i, c in enumerate(chunks):

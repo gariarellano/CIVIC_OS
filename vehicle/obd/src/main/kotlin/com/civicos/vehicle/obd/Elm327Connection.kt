@@ -93,19 +93,20 @@ class Elm327Connection(
         val normalized = command.trim().uppercase()
         val setup = route.setupCommands
         val restoreProtocol = "ATSP" + (protocol?.code ?: '0')
+        val optional = route.optionalSetupCommands
         val restoreHeader = defaultHeaderCommand
-        (setup + normalized + listOf("ATCRA", restoreProtocol, restoreHeader)).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        val restore = listOf("ATFCSM0", "ATST32", "ATH0", "ATCRA", restoreProtocol, restoreHeader)
+        (setup + optional + normalized + restore).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
         return queue.withLock {
             try {
                 for (c in setup) {
                     val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
                     if (r !is Elm327Response.Data) return@withLock r
                 }
+                for (c in optional) executeLocked(c, DEFAULT_TIMEOUT_MS)
                 executeLocked(normalized, timeoutMs)
             } finally {
-                executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
-                executeLocked(restoreProtocol, DEFAULT_TIMEOUT_MS)
-                executeLocked(restoreHeader, DEFAULT_TIMEOUT_MS)
+                for (c in restore) executeLocked(c, DEFAULT_TIMEOUT_MS)
             }
         }
     }

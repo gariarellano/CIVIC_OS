@@ -1,14 +1,41 @@
 # Changelog
 
-## [0.11.0] — 2026-12-19
+## [0.11.0] — 2026-12-20
 ### Añadido
 - Emulador de la computadora del Civic para la PC (`tools/emulador-civic`): se hace pasar por tu ELM327 v2.1
   con CAN de 29 bits y los mismos 38 PIDs, con valores que se mueven solos (calentamiento, ciclo de manejo,
   cambios de marcha). Sólo necesita Python. Instrucciones para Windows en su README.
 - Conexión por WiFi (TCP) en OBD2 → «Escáner WiFi o emulador en la PC». Sirve para los ELM327 WiFi
   (192.168.0.10:35000) y para el emulador.
+- El emulador ya trae lo de la v0.10.3: acepta el control de flujo (ATFCSH/ATFCSD/ATFCSM) y contesta los bloques
+  Honda largos (2660, 2662, 2613, 266D y 2240, 57 bytes en varias tramas) con los escaneos reales de un Civic 2013
+  de OBDb. El odómetro de ejemplo sale en 260,802 km.
 - Prueba automática que conecta la app al emulador: confirma que con 7DF en 29 bits todo da NO DATA (la falla
   de la v0.10.0) y que con la v0.10.1 la prueba de velocidad después de una consulta Honda da lecturas válidas.
+
+## [0.10.3] — 2026-12-19
+### Corregido
+- Laboratorio Honda: las respuestas de tu Civic llegaban cortadas a 24 bytes (los escaneos reales de un
+  Civic 2013 en OBDb traen 54). Comparando byte por byte, al escáner se le perdía la primera trama
+  consecutiva y las cuatro últimas.
+  - Las consultas por DA0E/DA1D ahora piden las tramas con encabezado (ATH1) y Civic OS arma el mensaje
+    ISO-TP él mismo: ve el largo real y qué tramas faltan. Si falta alguna, sale "incompleta" en vez de
+    un valor corto.
+  - Se configura el control de flujo con 20 ms entre tramas y más tiempo de espera, para que un escáner
+    lento no pierda tramas. Si el clon no conoce esos comandos, se sigue igual.
+  - El reporte ahora incluye las líneas crudas que mandó el escáner en cada consulta.
+- Catálogo con las definiciones 2012–2015 de OBDb, probado contra escaneos reales de un Civic 2013 (el
+  odómetro de ejemplo da 260,802 km). Nuevos: presión del A/C (2613), mezcla en % (266D), distancia desde
+  cambio de batería (2240), clutch del A/C y trabajo del VTC. Se quitaron 2666 y 2203, que no existen en el 2013.
+
+## [0.10.2] — 2026-12-19
+### Corregido
+- Laboratorio Honda, con lo que se vio en tu video: tu Civic contesta por DA0E (29 bits), pero sus bloques
+  llegan de 24 bytes y las definiciones de OBDb esperan más (el odómetro espera 48). Ahora la tarjeta lo avisa
+  y no muestra números que vienen de otra generación.
+- Todos los valores Honda salen en ámbar con "sin confirmar" hasta compararlos con el tablero.
+- En un auto de 29 bits ya no se intenta la ruta 7E0 (salía "necesita CAN de 11 bits" como error).
+- La etiqueta "Documentado 2012–2013" cambió a "Documentado (comunidad)".
 
 ## [0.10.1] — 2026-12-19
 ### Corregido

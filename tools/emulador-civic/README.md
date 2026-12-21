@@ -10,8 +10,9 @@ Sirve para probar Civic OS en casa, sin ir al auto.
   `NO DATA`, que es justo la falla que tenía la v0.10.0 en la prueba de velocidad.
 - Los valores se mueven solos: el motor se calienta, el auto arranca, acelera a 60 y 90 km/h,
   cambia de marcha, frena y se detiene (ciclo de 70 segundos).
-- Bloques Honda 2241 y 2242 con lo que ya contestó tu auto; los demás contestan
-  "identificador no soportado".
+- Laboratorio Honda: 2241 y 2242 con lo que ya contestó tu auto, y 2660 (odómetro 260,802 km),
+  2662, 2613, 266D y 2240 completos (57 bytes) con los escaneos reales de un Civic 2013 de OBDb.
+  Los demás contestan "identificador no soportado".
 
 **Todo lo que sale del emulador es simulado.** La app lo muestra como si fuera OBD2 real porque
 eso es lo que se quiere probar; no uses esos números para nada del auto.
