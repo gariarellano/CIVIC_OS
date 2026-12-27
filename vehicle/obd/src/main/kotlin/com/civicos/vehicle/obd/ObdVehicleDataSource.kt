@@ -478,11 +478,14 @@ class ObdVehicleDataSource(
         }
         var airbagStatus = ModuleReadStatus.NOT_READ
         if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) {
-            val airbag = conn.executeDirect(
-                HondaAirbag.HEADER, HondaAirbag.RECEIVE_FILTER, listOf(HondaAirbag.READ_CODES), ENHANCED_TIMEOUT_MS,
-            ).single().let(HondaAirbag::parse)
-            airbagStatus = airbag.status
-            codes += airbag.codes
+            for (header in HondaAirbag.HEADERS) {
+                val airbag = conn.executeDirect(
+                    header, HondaAirbag.RECEIVE_FILTER, listOf(HondaAirbag.READ_CODES), ENHANCED_TIMEOUT_MS,
+                ).single().let(HondaAirbag::parse)
+                airbagStatus = airbag.status
+                codes += airbag.codes
+                if (airbagStatus != ModuleReadStatus.NO_RESPONSE) break
+            }
         }
         return DtcReadResult(codes, unsupported, error, type, clock(), airbagStatus)
     }

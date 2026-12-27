@@ -238,6 +238,21 @@ class HondaLiveDataTest {
     }
 
     @Test
+    fun `airbag codes are read with the short header when the long one is rejected`() = runTest {
+        val transport = FakeElm327Transport(civic29(mapOf("ATSH18DA53F1" to "?", "ATSHDA53F1" to "OK")))
+        val source = ObdVehicleDataSource(
+            { transport }, backgroundScope, ObdPollingConfig(fastIntervalMs = 100, autoReconnect = false), clock = { testScheduler.currentTime },
+        )
+        source.start()
+        advanceTimeBy(3_000)
+        runCurrent()
+        val dtc = source.readTroubleCodes()
+        assertEquals(ModuleReadStatus.OK, dtc.airbagStatus)
+        assertEquals(1, dtc.airbagCodes.size)
+        source.stop()
+    }
+
+    @Test
     fun `the protocol found automatically stays fixed`() {
         assertTrue("ATSP7" in liveGear(emptyMap()).second)
         val (gear, sent) = liveGear(mapOf("ATSP7" to "?"))

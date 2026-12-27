@@ -174,7 +174,8 @@ class HondaLivePoller(private val clock: () -> Long) {
 
 /** Códigos guardados en el módulo de bolsas de aire (dirección 53). Sólo lectura. */
 object HondaAirbag {
-    const val HEADER = "18DA53F1"
+    /** Las dos formas de escribirlo; hay clones que sólo entienden una. */
+    val HEADERS = listOf("18DA53F1", "DA53F1")
     const val RECEIVE_FILTER = "18DAF153"
     const val READ_CODES = "1902FF"
 

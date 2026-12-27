@@ -175,7 +175,7 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 160.dp).fillMaxWidth(0.39f),
+                Modifier.align(Alignment.BottomEnd).padding(end = 178.dp).fillMaxWidth(0.38f),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 LightRoad(speedKmh = s.speedKmh.takeIf { !state.isStale }, modifier = Modifier.fillMaxWidth().aspectRatio(CAR_RATIO))

@@ -28,3 +28,8 @@ Los índices de byte empiezan en 0 y se cuentan después de `62` y los dos bytes
 El usuario captura una vez los km del tablero y la app les suma lo que avance el contador 0131, que la
 computadora lleva aunque Civic OS esté apagado. Si el contador baja (borrado de códigos o cambio de batería) se
 conserva el último kilometraje conocido y se pide capturarlo otra vez. Es aproximado: cuenta de km en km.
+
+## Tiempo de respuesta (v0.13.1)
+- En la laptop un bloque Honda tardó unos 800 ms, contra unos 100 ms de un dato estándar. En el estéreo no se ha medido.
+- La 0.13.0 esperaba 1 s: en simulación, con bloques de 1.1 s o más, palanca, transmisión y A/C quedan siempre en N/D, que es
+  lo que se vio en el auto. PENDIENTE confirmarlo ahí con Modo técnico → Escáner OBD2 → «Datos Honda».
