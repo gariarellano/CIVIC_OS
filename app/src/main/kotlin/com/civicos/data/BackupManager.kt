@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.system.Os
+import androidx.room.RoomDatabase
 import com.civicos.BuildConfig
 import com.civicos.core.database.CivicOsDatabase
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,10 +33,15 @@ class BackupManager @Inject constructor(
     suspend fun save(target: Uri) = withContext(Dispatchers.IO) {
         val copy = File(context.cacheDir, "respaldo.db")
         try {
-            // Se pasa todo al archivo principal y se copia sin que nadie escriba a la mitad.
-            database.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-            database.runInTransaction { context.getDatabasePath(DATABASE).copyTo(copy, overwrite = true) }
-            check(problem(copy) == null) { "La copia salió incompleta" }
+            // La transacción detiene las escrituras: la base y su WAL (lo más reciente) se copian juntos.
+            // Al abrir la copia para revisarla, SQLite junta los dos en un solo archivo.
+            clean(copy)
+            database.runInTransaction {
+                val live = context.getDatabasePath(DATABASE)
+                live.copyTo(copy)
+                File(live.path + "-wal").takeIf { it.exists() }?.copyTo(File(copy.path + "-wal"))
+            }
+            check(problem(copy) == null && File(copy.path + "-wal").length() == 0L) { "La copia salió incompleta" }
             val out = checkNotNull(context.contentResolver.openOutputStream(target, "wt")) { "No se pudo abrir el archivo" }
             ZipOutputStream(out).use { zip ->
                 fun add(name: String, bytes: InputStream) = bytes.use {
@@ -48,7 +55,7 @@ class BackupManager @Inject constructor(
                 if (preferences.exists()) add(PREFERENCES, preferences.inputStream())
             }
         } finally {
-            copy.delete()
+            clean(copy)
         }
     }
 
@@ -59,7 +66,9 @@ class BackupManager @Inject constructor(
         staged.mkdirs()
         val problem = try {
             unpack(source, staged)
-            problem(File(staged, DATABASE))
+            // Un respaldo sin ajustes los deja de fábrica: un archivo vacío son ajustes vacíos.
+            File(staged, PREFERENCES).createNewFile()
+            problem(File(staged, DATABASE)) ?: schemaProblem(File(staged, DATABASE))
         } catch (e: Exception) {
             "No se pudo leer ese archivo."
         }
@@ -122,6 +131,21 @@ class BackupManager @Inject constructor(
         }
     }
 
+    /** Room la abre como lo hará después: aplica las migraciones y compara todas las tablas. */
+    private fun schemaProblem(db: File): String? {
+        val room = CivicOsDatabase.builder(context, db.path).setJournalMode(RoomDatabase.JournalMode.TRUNCATE).build()
+        return try {
+            room.openHelper.writableDatabase
+            null
+        } catch (e: Exception) {
+            "Ese respaldo no es compatible con esta versión."
+        } finally {
+            room.close()
+        }
+    }
+
+    private fun clean(db: File) = listOf("", "-wal", "-shm", "-journal").forEach { File(db.path + it).delete() }
+
     companion object {
         const val DATABASE = "civic_os.db"
         const val PREFERENCES = "civic_os_preferences.preferences_pb"
@@ -139,15 +163,18 @@ class BackupManager @Inject constructor(
             if (File(staged, READY).exists()) {
                 val db = context.getDatabasePath(DATABASE)
                 db.parentFile?.mkdirs()
-                // Los archivos auxiliares de la base anterior dañarían la restaurada.
-                listOf("-wal", "-shm", "-journal").forEach { File(db.path + it).delete() }
-                // Copiar (no mover) y borrar al final: si se apaga a la mitad, se repite completo.
-                File(staged, DATABASE).copyTo(db, overwrite = true)
-                File(staged, PREFERENCES).takeIf { it.exists() }?.let {
-                    val target = preferencesFile(context)
-                    target.parentFile?.mkdirs()
-                    it.copyTo(target, overwrite = true)
+                val preferences = preferencesFile(context)
+                preferences.parentFile?.mkdirs()
+                // Renombrar es de un solo paso y no ocupa espacio: nunca queda un archivo a medias.
+                // Si se apaga entre los dos, al abrir de nuevo se mueve el que falta.
+                val newDb = File(staged, DATABASE)
+                if (newDb.exists()) {
+                    // Los archivos auxiliares de la base anterior dañarían la restaurada.
+                    listOf("-wal", "-shm", "-journal").forEach { File(db.path + it).delete() }
+                    Os.rename(newDb.path, db.path)
                 }
+                val newPreferences = File(staged, PREFERENCES)
+                if (newPreferences.exists()) Os.rename(newPreferences.path, preferences.path)
             }
             staged.deleteRecursively()
         }

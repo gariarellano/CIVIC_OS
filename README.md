@@ -81,7 +81,8 @@ gradlew.bat assembleDebug
 ./gradlew assembleDebug
 ```
 
-El APK queda en `app/build/outputs/apk/debug/app-debug.apk`.
+El APK queda en `app/build/outputs/apk/debug/app-debug.apk`. Es sólo para pruebas: el que se instala en el estéreo lleva la
+firma fija y se baja de Releases (ver [`docs/PUBLICAR.md`](docs/PUBLICAR.md)).
 
 Si Gradle no encuentra el SDK, cree `local.properties` en la raíz con:
 
@@ -103,8 +104,9 @@ sdk.dir=C\:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk
 ## Instalar en el estéreo
 
 1. Habilite «Orígenes desconocidos» / instalación de APK en el estéreo.
-2. Copie `app-debug.apk` por USB o instale con `adb install -r app-debug.apk`.
-3. Abra **Civic OS**. Arranca con el **simulador** activo (etiqueta «DATOS SIMULADOS» arriba a la derecha).
+2. Copie por USB el `CivicOS-vX.Y.Z.apk` de Releases y ábralo. Si había una versión anterior a la 0.13 hay que
+   desinstalarla primero, porque tenía otra firma.
+3. Abra **Civic OS** y conecte el escáner. Las siguientes versiones se instalan desde Ajustes → Actualizaciones.
 
 ## Usar como launcher
 

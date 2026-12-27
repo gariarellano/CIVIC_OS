@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
-import androidx.room.Room
 import com.civicos.core.common.ApplicationScope
 import com.civicos.core.database.AnomalyEventDao
 import com.civicos.core.database.CivicOsDatabase
@@ -19,10 +18,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import javax.inject.Singleton
 
 private val Context.civicDataStore: DataStore<Preferences> by preferencesDataStore(name = "civic_os_preferences")
 
@@ -42,8 +41,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): CivicOsDatabase =
-        Room.databaseBuilder(context, CivicOsDatabase::class.java, "civic_os.db")
-            .addMigrations(CivicOsDatabase.MIGRATION_1_2, CivicOsDatabase.MIGRATION_2_3)
+        CivicOsDatabase.builder(context, "civic_os.db")
             .build()
 
     @Provides fun provideDtcHistoryDao(db: CivicOsDatabase): DtcHistoryDao = db.dtcHistoryDao()

@@ -1,6 +1,8 @@
 package com.civicos.core.database
 
+import android.content.Context
 import androidx.room.Database
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -20,6 +22,10 @@ abstract class CivicOsDatabase : RoomDatabase() {
 
     companion object {
         const val VERSION = 3
+
+        /** Igual para la base en uso y para revisar un respaldo: con todas las migraciones. */
+        fun builder(context: Context, name: String): RoomDatabase.Builder<CivicOsDatabase> =
+            Room.databaseBuilder(context, CivicOsDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
 
         /** v0.3: agrega la tabla de viajes sin borrar el historial existente. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
