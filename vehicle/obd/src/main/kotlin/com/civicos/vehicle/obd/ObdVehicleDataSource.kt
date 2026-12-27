@@ -38,10 +38,17 @@ data class ObdPollingConfig(
      * así un escáner lento no deja sin turno a las RPM y la velocidad. En movimiento pesan más.
      */
     val hondaRestStopped: Double = 1.0,
-    val hondaRestMoving: Double = 1.3,
-    val hondaMinRestMs: Long = 300L,
+    val hondaRestMoving: Double = 2.0,
+    val hondaMinRestMs: Long = 500L,
     /** Cada cuántos ciclos se lee el contador de km (cambia de km en km, no urge). */
     val distanceEveryNCycles: Int = 80,
+    /**
+     * Atajos de la 0.13.2: agrupar datos, cortar la espera y varias consultas Honda seguidas. Apagados:
+     * en el Civic salieron más «datos obsoletos» con ellos. Falta medir en el auto cuál lo causa.
+     */
+    val shortcuts: Boolean = false,
+    /** Descanso mínimo de los datos Honda cuando el escáner se quedó sin contestar uno. */
+    val hondaRestAfterTimeoutMs: Long = 5_000L,
     val autoReconnect: Boolean = true,
     val maxConsecutiveFailures: Int = 3,
     val maxReconnectDelayMs: Long = 30_000L,
@@ -108,6 +115,10 @@ data class HondaLinkStatus(
     /** Veces que se perdió la conexión desde que se abrió la app, y por qué la última. */
     val drops: Int = 0,
     val lastDrop: String? = null,
+    /** Veces que pasaron más de 5 s sin un dato nuevo, la pausa más larga y a qué se debió ésa. */
+    val gaps: Int = 0,
+    val longestGapMs: Long = 0,
+    val longestGapCause: String? = null,
 ) {
     val averageMs: Long? get() = if (asked == 0) null else totalMs / asked
 }
@@ -150,6 +161,9 @@ class ObdVehicleDataSource(
     private var job: Job? = null
     /** Los atajos fallaron con este escáner: no se vuelven a probar hasta reiniciar la conexión a mano. */
     private var shortcutsFailed = false
+    private var droppedAtMs = 0L
+    /** Última vez que el sondeo estuvo en pausa a propósito (mediciones): no cuenta como dato obsoleto. */
+    private var pausedAtMs = 0L
     @Volatile private var connection: Elm327Connection? = null
 
     val fastPids = listOf(
@@ -186,7 +200,7 @@ class ObdVehicleDataSource(
         while (currentCoroutineContext().isActive) {
             attempt++
             val transport = transportFactory()
-            val conn = Elm327Connection(transport, log, clock)
+            val conn = Elm327Connection(transport, log, config.shortcuts, clock)
             try {
                 _connectionState.value = ConnectionState.Connecting(transport.description, attempt)
                 transport.open()
@@ -206,6 +220,7 @@ class ObdVehicleDataSource(
             } catch (e: Exception) {
                 log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, e.message ?: e.toString()))
                 _connectionState.value = ConnectionState.Failed(e.message ?: "Error de comunicación")
+                droppedAtMs = clock()
                 _hondaLink.update { it.copy(drops = it.drops + 1, lastDrop = e.message ?: "Error de comunicación") }
             }
             conn.close()
@@ -238,6 +253,7 @@ class ObdVehicleDataSource(
         var decodedInWindow = 0
         while (true) {
             if (pollingPaused) {
+                pausedAtMs = clock()
                 delay(100)
                 continue
             }
@@ -308,13 +324,15 @@ class ObdVehicleDataSource(
                     val started = clock()
                     pollHonda(conn, honda, stopped)
                     val rest = (clock() - started) * if (stopped) config.hondaRestStopped else config.hondaRestMoving
-                    nextHondaMs = clock() + maxOf(rest.toLong(), config.hondaMinRestMs)
+                    val stuck = conn.lastProblem?.let { it.first >= started } == true
+                    nextHondaMs = clock() + maxOf(rest.toLong(), if (stuck) config.hondaRestAfterTimeoutMs else config.hondaMinRestMs)
                 }
                 _snapshot.update { honda.applyTo(it, isStopped()) }
             }
             cycle++
             // El intervalo es de vuelta a vuelta: si ésta ya tardó más, no se espera otra vez completo.
-            delay((config.fastIntervalMs - (clock() - cycleStart)).coerceAtLeast(MIN_PAUSE_MS))
+            // Sin atajos el escáner siempre descansa el intervalo entero, como en la 0.13.1.
+            delay(if (config.shortcuts) (config.fastIntervalMs - (clock() - cycleStart)).coerceAtLeast(MIN_PAUSE_MS) else config.fastIntervalMs)
         }
     }
 
@@ -333,13 +351,13 @@ class ObdVehicleDataSource(
             for (n in 1..HONDA_MAX_PER_BURST) {
                 val started = clock()
                 val current = did
-                val response = ask("22" + current.toString(16).uppercase().padStart(4, '0'), HONDA_TIMEOUT_MS) {
-                    HondaLiveDecoder.enough(it, current, withBrake = stopped)
-                }
+                val enough: ((String) -> Boolean)? =
+                    if (config.shortcuts) { text -> HondaLiveDecoder.enough(text, current, withBrake = stopped) } else null
+                val response = ask("22" + current.toString(16).uppercase().padStart(4, '0'), HONDA_TIMEOUT_MS, enough)
                 honda.onResponse(current, response, stopped)
                 recordHonda(current, header, response, clock() - started)
                 // Tras una falla, o si ya se llevó su tiempo, sigue lo principal.
-                val more = n < HONDA_MAX_PER_BURST && clock() - burstStart < HONDA_BURST_MS
+                val more = config.shortcuts && n < HONDA_MAX_PER_BURST && clock() - burstStart < HONDA_BURST_MS
                 if (!more || HondaLiveDecoder.message(response, current) == null) break
                 did = honda.nextDid(sameBurst = true) ?: break
             }
@@ -378,7 +396,7 @@ class ObdVehicleDataSource(
      */
     private suspend fun chooseReadMode(conn: Elm327Connection, supported: Set<Int>): ReadMode {
         val pids = listOf(StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED)
-        if (shortcutsFailed || pids.any { it.pidNumber !in supported }) return ReadMode.SAFE
+        if (!config.shortcuts || shortcutsFailed || pids.any { it.pidNumber !in supported }) return ReadMode.SAFE
         var best = ReadMode.SAFE
         var bestMs = timeOf(conn, best, pids) ?: return ReadMode.SAFE
         for (mode in ReadMode.ALL.drop(1)) {
@@ -416,9 +434,23 @@ class ObdVehicleDataSource(
         if (second - first in 0..1) applyValue(pid, second.toDouble())
     }
 
+    /** Se llama justo antes de guardar un dato nuevo: anota si hubo una pausa que la pantalla mostró como obsoleta. */
+    private fun noteGap() {
+        val last = _snapshot.value.timestampMs
+        val gap = clock() - last
+        if (last <= 0L || gap <= VehicleSnapshot.DEFAULT_STALE_THRESHOLD_MS || pausedAtMs >= last) return
+        val problem = connection?.lastProblem?.takeIf { it.first >= last }?.second
+        val cause = if (droppedAtMs >= last) _hondaLink.value.lastDrop else problem
+        _hondaLink.update {
+            if (gap <= it.longestGapMs) it.copy(gaps = it.gaps + 1)
+            else it.copy(gaps = it.gaps + 1, longestGapMs = gap, longestGapCause = cause ?: "causa no identificada")
+        }
+    }
+
     private suspend fun pollSlowExtras(conn: Elm327Connection, supported: Set<Int>) {
         if (0x01 in supported) {
             Elm327ResponseParser.parseMonitorStatus(conn.execute("0101"))?.let { status ->
+                noteGap()
                 _snapshot.update {
                     it.copy(checkEngineOn = status.milOn, reportedDtcCount = status.dtcCount, timestampMs = clock())
                 }
@@ -426,11 +458,13 @@ class ObdVehicleDataSource(
         }
         // Voltaje medido por el adaptador en el pin 16 del conector OBD2.
         Elm327ResponseParser.parseAdapterVoltage(conn.execute("ATRV"))?.let { v ->
+            noteGap()
             _snapshot.update { it.copy(adapterVoltage = v, timestampMs = clock()) }
         }
     }
 
     private fun applyValue(pid: StandardPid, value: Double) {
+        noteGap()
         _snapshot.update { s ->
             val updated = when (pid) {
                 StandardPid.ENGINE_RPM -> s.copy(rpm = value, engineRunning = value > 300.0)

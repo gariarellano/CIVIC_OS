@@ -12,6 +12,15 @@
 ### Eliminado
 - El botón grande de Sport y el interruptor Confort / Sport de Inicio. El modo se enciende en la sección Sport.
 
+## [0.13.3] — 2026-12-27
+### Corregido
+- Más «DATOS OBSOLETOS» con la 0.13.2, reportado en el auto. Los atajos de lectura de esa versión quedan apagados y la app vuelve
+  a hablarle al escáner como en la 0.13.1: un dato por consulta, sin cortar respuestas y con descansos. PENDIENTE confirmarlo en
+  el auto y saber cuál de los atajos lo causaba.
+- Si el escáner no contesta un dato Honda, la app espera 5 s antes de pedir otro, para no atrasar RPM y velocidad.
+### Añadido
+- Modo técnico: cuántas veces salieron datos obsoletos, la pausa más larga y la causa.
+
 ## [0.13.2] — 2026-12-26
 ### Mejorado
 - Lectura más rápida: la app ya no vacía la entrada antes de cada comando ni descansa entre vueltas que ya tardaron, y los

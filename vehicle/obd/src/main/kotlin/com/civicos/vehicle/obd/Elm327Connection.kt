@@ -19,8 +19,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 class Elm327Connection(
     private val transport: ObdTransport,
     private val log: ObdCommunicationLog,
+    /** false: se vacía la entrada antes de cada comando, lo más seguro con un clon. */
+    private val shortcuts: Boolean = false,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    /** Último comando que se quedó sin respuesta: hora y descripción. */
+    var lastProblem: Pair<Long, String>? = null
+        private set
+
     private val queue = Mutex()
     private val readBuffer = ByteArray(512)
 
@@ -229,7 +235,7 @@ class Elm327Connection(
         val started = clock()
         log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
         return try {
-            if (dirty) transport.clearInput()
+            if (dirty || !shortcuts) transport.clearInput()
             dirty = false
             awaitingPrompt = true
             transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
@@ -243,6 +249,7 @@ class Elm327Connection(
         } catch (e: TimeoutCancellationException) {
             if (stoppedEarly) noteEarlyStop(ok = false)
             stoppedEarly = false
+            lastProblem = clock() to "sin respuesta a $normalized"
             log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
             Elm327Response.Timeout(normalized, timeoutMs)
         }
