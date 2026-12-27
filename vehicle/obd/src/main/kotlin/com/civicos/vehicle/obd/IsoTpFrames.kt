@@ -27,6 +27,7 @@ object IsoTpFrames {
     class SparseMessage(val expected: Int, private val bytes: Array<Int?>) {
         fun byteAt(index: Int): Int? = bytes.getOrNull(index)
         val complete: Boolean get() = bytes.all { it != null }
+        val received: Int get() = bytes.count { it != null }
     }
 
     /**

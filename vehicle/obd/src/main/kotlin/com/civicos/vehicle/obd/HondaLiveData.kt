@@ -38,6 +38,27 @@ object HondaLiveDecoder {
         return if (matches) m else null
     }
 
+    /** Bytes de datos que se usan de cada bloque. */
+    private val usefulBytes = mapOf(
+        LEVER_BRAKE to listOf(13, 15), AIR_CONDITIONING to listOf(32), AC_PRESSURE to listOf(15, 16), TRANSMISSION_TEMP to listOf(26),
+    )
+    private const val BRAKE_BYTE = 25
+
+    fun hasUsefulBytes(m: IsoTpFrames.SparseMessage, did: Int): Boolean = usefulBytes[did].orEmpty().all { m.data(it) != null }
+
+    /**
+     * Con lo que lleva escrito el escáner ([text]) ya no hace falta esperar: llegó lo que se usa del
+     * bloque, o pasó de largo la trama que lo traía y ya no va a llegar.
+     */
+    fun enough(text: String, did: Int, withBrake: Boolean): Boolean {
+        // La última línea puede venir a medias.
+        val lines = text.substringBeforeLast('\r', "").split('\r', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val m = message(Elm327Response.Data(lines), did) ?: return false
+        val bytes = usefulBytes[did].orEmpty() + if (did == LEVER_BRAKE && withBrake) listOf(BRAKE_BYTE) else emptyList()
+        val lastArrived = (0 until m.expected).lastOrNull { m.byteAt(it) != null } ?: return false
+        return bytes.isNotEmpty() && bytes.all { it + 3 <= lastArrived }
+    }
+
     private fun IsoTpFrames.SparseMessage.data(index: Int): Int? = byteAt(index + 3)
 
     fun lever(m: IsoTpFrames.SparseMessage): GearPosition? {
@@ -46,7 +67,7 @@ object HondaLiveDecoder {
         return levers[main to low]
     }
 
-    fun brakePressed(m: IsoTpFrames.SparseMessage): Boolean? = m.data(25)?.let { it and 0x40 != 0 }
+    fun brakePressed(m: IsoTpFrames.SparseMessage): Boolean? = m.data(BRAKE_BYTE)?.let { it and 0x40 != 0 }
 
     fun acOn(m: IsoTpFrames.SparseMessage): Boolean? = when (m.data(32)) {
         0x00 -> false
@@ -80,8 +101,11 @@ class HondaLivePoller(private val clock: () -> Long) {
 
     /** Fallas seguidas de cada dato y cuándo fue la última. */
     private val failures = mutableMapOf<Int, Reading<Int>>()
-    private var turn = 0
-    private var leverTurn = true
+    private val askedAt = mutableMapOf<Int, Long>()
+    private val usefulAt = mutableMapOf<Int, Long>()
+    /** Contestó, pero se perdió justo la trama que se buscaba: se repite de inmediato, una sola vez. */
+    private var retry: Int? = null
+    private var retrying = false
 
     /** Forma del encabezado: hay clones que sólo entienden una. Se queda la primera que funcione. */
     private var headerIndex = 0
@@ -90,15 +114,30 @@ class HondaLivePoller(private val clock: () -> Long) {
     val header: String get() = HEADERS[headerIndex]
 
     /**
-     * Uno a la vez, porque cada uno puede tardar un segundo o más: la palanca un turno sí y uno no;
-     * lo demás cambia despacio y se reparte el otro. null si por ahora no hay nada que pedir.
+     * El más atrasado respecto a cada cuánto conviene tenerlo: la palanca cambia de golpe y la
+     * temperatura de la transmisión, despacio. null si por ahora no hay nada que pedir.
      */
-    fun nextDid(): Int? {
-        val lever = HondaLiveDecoder.LEVER_BRAKE.takeUnless(::isResting)
-        val slow = SLOW_DIDS.filterNot(::isResting)
-        val askLever = lever != null && (leverTurn || slow.isEmpty())
-        leverTurn = !askLever
-        return if (askLever) lever else slow.getOrNull(if (slow.isEmpty()) 0 else turn++ % slow.size)
+    fun nextDid(sameBurst: Boolean = false): Int? {
+        val again = retry
+        retry = null
+        // La palanca urge y la trama del A/C es la que más se pierde; lo demás sólo se repite en la misma tanda.
+        if (again != null && (sameBurst || again == HondaLiveDecoder.LEVER_BRAKE || again == HondaLiveDecoder.AIR_CONDITIONING)) {
+            retrying = true
+            return again
+        }
+        retrying = false
+        val now = clock()
+        fun lateness(did: Int): Double {
+            val asked = askedAt[did] ?: return Double.MAX_VALUE
+            // Si no ha llegado bien se insiste antes, pero sin quitarle el turno a los demás.
+            val sinceAsked = (now - asked) * EAGERNESS_WHEN_LOST
+            val late = usefulAt[did]?.let { minOf(now - it, sinceAsked) } ?: sinceAsked
+            return late.toDouble() / TARGET_MS.getValue(did)
+        }
+        val available = TARGET_MS.keys.filterNot(::isResting)
+        val latest = available.maxByOrNull(::lateness) ?: return null
+        // Si nada va atrasado, el turno libre es para la palanca.
+        return if (lateness(latest) < 1.0 && HondaLiveDecoder.LEVER_BRAKE in available) HondaLiveDecoder.LEVER_BRAKE else latest
     }
 
     /** Un dato que falla varias veces seguidas descansa un rato, pero nunca se abandona. */
@@ -109,6 +148,7 @@ class HondaLivePoller(private val clock: () -> Long) {
 
     fun onResponse(did: Int, response: Elm327Response, stopped: Boolean) {
         val m = HondaLiveDecoder.message(response, did)
+        askedAt[did] = clock()
         if (m == null) {
             if (!headerConfirmed && ++headerFailures >= FAILURES_PER_HEADER) {
                 headerFailures = 0
@@ -120,11 +160,12 @@ class HondaLivePoller(private val clock: () -> Long) {
         failures -= did
         headerConfirmed = true
         val now = clock()
+        if (HondaLiveDecoder.hasUsefulBytes(m, did)) usefulAt[did] = now else if (!retrying) retry = did
         when (did) {
             HondaLiveDecoder.LEVER_BRAKE -> {
                 HondaLiveDecoder.lever(m)?.let { lever = Reading(it, now) }
                 // En movimiento se lee muy espaciado: un freno de hace segundos engañaría.
-                brake = if (stopped) HondaLiveDecoder.brakePressed(m)?.let { Reading(it, now) } else null
+                brake = if (stopped) HondaLiveDecoder.brakePressed(m)?.let { Reading(it, now) } ?: brake else null
             }
             HondaLiveDecoder.AIR_CONDITIONING -> HondaLiveDecoder.acOn(m)?.let { acOn = Reading(it, now) }
             HondaLiveDecoder.AC_PRESSURE -> HondaLiveDecoder.acPressureKpa(m)?.let { acPressure = Reading(it, now) }
@@ -164,11 +205,12 @@ class HondaLivePoller(private val clock: () -> Long) {
         const val LEVER_TTL_MS = 15_000L
         const val BRAKE_TTL_MS = 5_000L
         const val SLOW_TTL_MS = 60_000L
-        private val SLOW_DIDS = listOf(
-            // El A/C va dos veces: su trama se pierde más que las otras.
-            HondaLiveDecoder.TRANSMISSION_TEMP, HondaLiveDecoder.AIR_CONDITIONING,
-            HondaLiveDecoder.AC_PRESSURE, HondaLiveDecoder.AIR_CONDITIONING,
+        /** Cada cuánto conviene tener cada dato, en el orden en que se piden al conectar. */
+        private val TARGET_MS = linkedMapOf(
+            HondaLiveDecoder.LEVER_BRAKE to 2_000L, HondaLiveDecoder.TRANSMISSION_TEMP to 10_000L,
+            HondaLiveDecoder.AIR_CONDITIONING to 6_000L, HondaLiveDecoder.AC_PRESSURE to 20_000L,
         )
+        private const val EAGERNESS_WHEN_LOST = 2
     }
 }
 

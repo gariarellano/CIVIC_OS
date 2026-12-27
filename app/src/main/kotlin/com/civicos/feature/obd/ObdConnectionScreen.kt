@@ -234,15 +234,18 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
         }
 
         if (technical) CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Datos Honda")
+            SectionTitle("Velocidad de lectura")
             Text(
-                "Contestó ${honda.answered} de ${honda.asked} consultas. Conexión perdida: ${honda.drops}" + (honda.lastDrop?.let { " ($it)" } ?: ""),
+                "Contestó ${honda.answered} de ${honda.asked} consultas y en ${honda.useful} llegó el dato buscado. " +
+                    "Promedio: ${honda.averageMs?.let { "$it ms" } ?: "N/D"}.\n" +
+                    "Datos comunes: ${honda.standardPerSecond?.let { "%.1f por segundo".format(it) } ?: "midiendo"}, modo ${honda.readMode.label}.\n" +
+                    "Conexión perdida: ${honda.drops}" + (honda.lastDrop?.let { " ($it)" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = colors.text,
             )
             honda.last.toSortedMap().forEach { (command, e) ->
                 Text(
-                    "$command  ${e.header}  ${e.durationMs} ms  ${if (e.understood) "bien" else "no sirvió"}\n" + e.raw.joinToString("\n"),
-                    color = if (e.understood) colors.secondaryText else colors.danger,
+                    "$command  ${e.header}  ${e.durationMs} ms  ${if (e.useful) "bien" else if (e.understood) "faltó el dato" else "no sirvió"}\n" + e.raw.joinToString("\n"),
+                    color = if (e.useful) colors.secondaryText else if (e.understood) colors.warning else colors.danger,
                     fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp),
                 )
             }

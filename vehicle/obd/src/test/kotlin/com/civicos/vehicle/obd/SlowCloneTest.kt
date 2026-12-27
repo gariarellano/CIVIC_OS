@@ -29,7 +29,7 @@ class SlowCloneTest {
         return (listOf(first) + kept.map { it.second }).take(5).joinToString("\r")
     }
 
-    private fun simulate(hondaMs: IntRange, speed: Int = 0, seconds: Int = 180, losses: Boolean = true, ignores: Boolean = false): Result {
+    private fun simulate(hondaMs: IntRange, speed: Int = 0, seconds: Int = 180, losses: Boolean = true, ignores: Boolean = false, real: Boolean = false, shortcuts: Boolean = false): Result {
         lateinit var result: Result
         runTest {
             val transport = SlowCloneTransport(
@@ -44,6 +44,9 @@ class SlowCloneTest {
                         c == "0101" -> "410100076500"
                         c == "010C" -> "410C0BB8"
                         c == "010D" -> "410D" + hex(listOf(speed))
+                        c.startsWith("01") && c.length > 4 -> if (!shortcuts) "?" else "41" + c.drop(2).take((c.length - 2) / 2 * 2).chunked(2).joinToString("") { p ->
+                            p + when (p) { "0C" -> "0BB8"; "0D" -> hex(listOf(speed)); "10", "42", "31" -> "4040"; else -> "40" }
+                        }
                         c.startsWith("01") -> "41" + c.drop(2) + "4040"
                         c == "222221" -> honda(0x2221, mapOf(13 to 0x10), r, losses)
                         c == "222201" -> honda(0x2201, mapOf(26 to 110), r, losses)
@@ -53,10 +56,12 @@ class SlowCloneTest {
                     }
                 },
                 ignoresWhileBusy = ignores,
+                firstTextMs = if (real) { c -> if (c.startsWith("22")) 150L else null } else null,
                 latencyMs = { c, r ->
                     when {
                         c.startsWith("22") -> r.nextInt(hondaMs.first, hondaMs.last + 1).toLong()
                         c.startsWith("AT") -> 40L
+                        c.length % 2 == 1 -> 45L
                         else -> r.nextInt(80, 130).toLong()
                     }
                 },
@@ -67,7 +72,7 @@ class SlowCloneTest {
             var worst = 0L
             var stale = 0; var gear = 0; var atf = 0; var ac = 0
             val samples = seconds * 4
-            val rpmBefore = transport.sent.count { it == "010C" }
+            val rpmBefore = transport.sent.count { it.startsWith("010C") }
             repeat(samples) {
                 advanceTimeBy(250)
                 runCurrent()
@@ -80,7 +85,7 @@ class SlowCloneTest {
                 if (s.acOn != null) ac++
             }
             fun pct(n: Int) = n * 100 / samples
-            val rpm = (transport.sent.count { it == "010C" } - rpmBefore) / seconds.toDouble()
+            val rpm = (transport.sent.count { it.startsWith("010C") } - rpmBefore) / seconds.toDouble()
             result = Result(worst, pct(stale), pct(gear), pct(atf), pct(ac), transport.interruptions, transport.opened, rpm)
             source.stop()
         }
@@ -97,6 +102,49 @@ class SlowCloneTest {
             assertTrue(case, r.worstAgeMs < 3_000 && r.rpmPerSecond > 0.6)
             assertEquals(case, 1, r.connections)
         }
+    }
+
+    /** Como el escáner del Civic: las tramas salen pronto y lo que tarda es la espera del final. */
+    @Test
+    fun `a scanner that can be cut short is read much faster`() {
+        for (speed in listOf(0, 60)) for (shortcuts in listOf(false, true)) {
+            val r = simulate(700..900, speed, real = true, shortcuts = shortcuts)
+            assertTrue("$r", r.gear >= 98 && r.transmission >= 95 && r.ac >= 90)
+            assertTrue("$r", r.worstAgeMs < 2_000 && r.rpmPerSecond > if (shortcuts) 1.1 else 0.7)
+            assertEquals("$r", 1, r.connections)
+        }
+    }
+
+    /** Pasó la prueba al conectar, pero después revuelve los datos: se regresa solo a pedir uno por uno. */
+    @Test
+    fun `shortcuts are dropped when they start to fail`() = runTest {
+        var asked = 0
+        val transport = SlowCloneTransport(
+            clock = { testScheduler.currentTime },
+            answer = { c, _ ->
+                when {
+                    c == "ATZ" -> "ELM327 v2.1"
+                    c == "ATDPN" -> "A6"
+                    c.startsWith("AT") -> "OK"
+                    c == "0100" -> "410000180000"
+                    c == "010C" -> "410C0BB8"
+                    c == "010D" -> "410D3C"
+                    c.startsWith("010C") -> if (asked++ < 25) "410C0BB80D3C" else "410C0BB80D"
+                    else -> "?"
+                }
+            },
+            latencyMs = { c, _ -> if (c.length > 4) 40L else 100L },
+        )
+        val source = ObdVehicleDataSource({ transport }, backgroundScope, clock = { testScheduler.currentTime })
+        source.start()
+        advanceTimeBy(4_000)
+        assertTrue(source.hondaLink.value.readMode.grouped)
+        advanceTimeBy(20_000)
+        assertEquals(ReadMode.SAFE, source.hondaLink.value.readMode)
+        assertEquals(60.0, source.snapshot.value.speedKmh!!, 0.0)
+        assertTrue(testScheduler.currentTime - source.snapshot.value.timestampMs < 1_000)
+        assertEquals(1, transport.opened)
+        source.stop()
     }
 
     /** Si el bloque nunca llega a tiempo se queda en N/D, pero sin datos obsoletos ni reconexiones. */

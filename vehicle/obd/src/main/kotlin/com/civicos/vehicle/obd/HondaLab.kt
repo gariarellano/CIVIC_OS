@@ -24,6 +24,9 @@ enum class EcuRoute(
 
     val is29Bit: Boolean get() = receiveFilter != null
 
+    /** Encabezado con la prioridad incluida (8 hex), la forma que funcionó en la laptop. */
+    val fullHeader: String get() = if (is29Bit) "18$header" else header
+
     /** Comandos AT para dirigir la siguiente consulta por esta ruta (sólo 29 bits). */
     val setupCommands: List<String>
         get() = if (!is29Bit) emptyList() else listOf("ATSP7", "ATCP18", "ATSH$header", "ATCRA$receiveFilter", "ATH1")
@@ -91,6 +94,12 @@ data class BitSignal(
             value = (value shl 1) or b.toLong()
         }
         return value
+    }
+
+    /** Igual, pero de una respuesta a la que le faltan partes: null si no llegó justo la de esta señal. */
+    fun decode(m: IsoTpFrames.SparseMessage): Double? {
+        if ((firstByte..lastByte).any { m.byteAt(it + 3) == null }) return null
+        return decode(IntArray(lastByte + 1) { m.byteAt(it + 3) ?: 0 })
     }
 
     fun decode(data: IntArray): Double? = raw(data)?.let { it * mul / div + add }

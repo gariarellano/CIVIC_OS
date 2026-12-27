@@ -14,6 +14,8 @@ class SlowCloneTransport(
     private val answer: (String, Random) -> String,
     private val latencyMs: (String, Random) -> Long,
     private val ignoresWhileBusy: Boolean = false,
+    /** Escribe las tramas al llegar y luego se queda esperando más, como el ELM327. Si es null, todo sale al final. */
+    private val firstTextMs: ((String) -> Long?)? = null,
     seed: Int = 7,
 ) : ObdTransport {
     override val description = "Clon lento"
@@ -54,8 +56,15 @@ class SlowCloneTransport(
         // Un espacio suelto con el escáner libre no hace nada.
         if ('\r' !in text) return
         sent += command
-        busyUntil = maxOf(now, busyUntil) + latencyMs(command, random)
-        output += busyUntil to answer(command, random) + "\r\r>"
+        val start = maxOf(now, busyUntil)
+        busyUntil = start + latencyMs(command, random)
+        val early = firstTextMs?.invoke(command)
+        if (early == null) {
+            output += busyUntil to answer(command, random) + "\r\r>"
+        } else {
+            output += minOf(start + early, busyUntil) to answer(command, random) + "\r"
+            output += busyUntil to "\r>"
+        }
     }
 
     override suspend fun read(buffer: ByteArray): Int {

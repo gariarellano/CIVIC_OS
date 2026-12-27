@@ -27,6 +27,17 @@ class Elm327Connection(
     /** Se mandó algo y todavía no llega su '>': el escáner puede seguir ocupado. */
     private var awaitingPrompt = false
 
+    /**
+     * Puede quedar texto viejo sin leer. Vaciar la entrada cuesta unos 30 ms por USB, así que sólo se
+     * hace cuando algo no salió limpio, no antes de cada comando.
+     */
+    private var dirty = true
+
+    /** Cortar la espera cuando ya llegó lo necesario. Se apaga si al escáner no le sienta bien. */
+    private var earlyStopFailures = 0
+    private var stoppedEarly = false
+    val canStopEarly: Boolean get() = earlyStopFailures < MAX_EARLY_STOP_FAILURES
+
     var protocol: Elm327Protocol? = null
         private set
     var adapterVersion: String? = null
@@ -56,8 +67,14 @@ class Elm327Connection(
     /** Si uno de estos se pierde, el sondeo normal queda sordo: se repite una vez. */
     private suspend fun restoreLocked(commands: List<String>) {
         for (c in commands) {
+            val followsStop = stoppedEarly
             val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
             val rejected = (r as? Elm327Response.Error)?.type == Elm327ErrorType.UNKNOWN_COMMAND
+            if (followsStop && r !is Elm327Response.Data) {
+                // El corte le estorbó a este comando: se repite. Si pasa seguido, ya no se corta.
+                executeLocked(c, DEFAULT_TIMEOUT_MS)
+                continue
+            }
             when {
                 r is Elm327Response.Data -> Unit
                 !rejected -> executeLocked(c, DEFAULT_TIMEOUT_MS)
@@ -143,20 +160,44 @@ class Elm327Connection(
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     ): List<Elm327Response> {
         if (!is29BitBus) return commands.map { Elm327Response.NoData }
+        commands.forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        val out = mutableListOf<Elm327Response>()
+        val problem = direct(header, receiveFilter) { ask -> commands.mapTo(out) { ask(it, timeoutMs, null) } }
+        return if (problem != null) commands.map { problem } else out
+    }
+
+    /**
+     * Prepara el escáner para hablar con una sola computadora, deja que [block] haga sus consultas y
+     * regresa todo a lo normal. Las consultas de un mismo bloque se ahorran los seis comandos de ida y
+     * vuelta. Cada una puede traer una condición de "ya llegó lo que necesito" para no esperar de más.
+     * Devuelve la respuesta que impidió prepararlo, o null si todo salió bien.
+     */
+    suspend fun direct(header: String, receiveFilter: String, block: suspend (ask: Ask) -> Unit): Elm327Response? {
         val setup = listOf("ATSH$header", "ATCRA$receiveFilter", "ATH1")
         val restore = listOf("ATH0", "ATCRA", defaultHeaderCommand)
-        (setup + commands + restore).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        (setup + restore).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
         return queue.withLock {
             try {
                 for (c in setup) {
                     val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
-                    if (r !is Elm327Response.Data) return@withLock commands.map { r }
+                    if (r !is Elm327Response.Data) return@withLock r
                 }
-                commands.map { executeLocked(it, timeoutMs) }
+                block(
+                    Ask { command, timeoutMs, enough ->
+                        ReadOnlyCommandPolicy.requireAllowed(command)
+                        executeLocked(command, timeoutMs, enough.takeIf { canStopEarly })
+                    },
+                )
+                null
             } finally {
                 restoreLocked(restore)
             }
         }
+    }
+
+    /** Una consulta dentro de [direct]. */
+    fun interface Ask {
+        suspend operator fun invoke(command: String, timeoutMs: Long, enough: ((String) -> Boolean)?): Elm327Response
     }
 
     /**
@@ -170,22 +211,53 @@ class Elm327Connection(
         return queue.withLock { executeLocked(CLEAR_CODES_COMMAND, CLEAR_TIMEOUT_MS) }
     }
 
-    private suspend fun executeLocked(normalized: String, timeoutMs: Long): Elm327Response {
+    private suspend fun executeLocked(normalized: String, timeoutMs: Long, enough: ((String) -> Boolean)? = null): Elm327Response {
+        val followsStop = stoppedEarly
+        stoppedEarly = false
+        val response = exchange(normalized, timeoutMs, enough)
+        if (followsStop) noteEarlyStop(ok = response is Elm327Response.Data)
+        return response
+    }
+
+    /** Una falla pesa como 10 aciertos: sólo se deja de cortar si falla seguido. */
+    private fun noteEarlyStop(ok: Boolean) {
+        earlyStopFailures = if (ok) (earlyStopFailures - 1).coerceAtLeast(0) else earlyStopFailures + 10
+    }
+
+    private suspend fun exchange(normalized: String, timeoutMs: Long, enough: ((String) -> Boolean)?): Elm327Response {
         if (awaitingPrompt) resync()
         val started = clock()
         log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
         return try {
-            transport.clearInput()
+            if (dirty) transport.clearInput()
+            dirty = false
             awaitingPrompt = true
             transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
-            val raw = withTimeout(timeoutMs) { readUntilPrompt() }
+            val raw = withTimeout(timeoutMs) { readUntilPrompt(enough) }
             awaitingPrompt = false
             val elapsed = clock() - started
             log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.RX, raw.trim().replace("\r", " | "), elapsed))
-            Elm327ResponseParser.parse(raw, normalized)
+            val response = Elm327ResponseParser.parse(raw, normalized)
+            if (stoppedEarly || !answers(response, normalized)) dirty = true
+            response
         } catch (e: TimeoutCancellationException) {
+            if (stoppedEarly) noteEarlyStop(ok = false)
+            stoppedEarly = false
             log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
             Elm327Response.Timeout(normalized, timeoutMs)
+        }
+    }
+
+    /** Si la respuesta es de otra pregunta, quedó algo atrasado en la entrada y hay que vaciarla. */
+    private fun answers(response: Elm327Response, command: String): Boolean {
+        val lines = (response as? Elm327Response.Data)?.lines?.map { it.replace(" ", "") } ?: return false
+        return when {
+            command == "ATZ" -> false
+            command.startsWith("01") && command.length >= 4 -> lines.any { it.contains("41" + command.substring(2, 4)) }
+            command.startsWith("22") -> lines.any { it.contains("62" + command.substring(2, 6)) }
+            INFO_COMMANDS.any(command::startsWith) -> lines.none { it == "OK" }
+            command.startsWith("AT") -> lines.any { it.contains("OK") }
+            else -> true
         }
     }
 
@@ -197,10 +269,11 @@ class Elm327Connection(
         transport.write(" ".toByteArray(Charsets.US_ASCII))
         val recovered = withTimeoutOrNull(RESYNC_TIMEOUT_MS) { readUntilPrompt() } != null
         awaitingPrompt = false
+        dirty = true
         log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.INFO, if (recovered) "Escáner libre otra vez" else "El escáner sigue sin contestar"))
     }
 
-    private suspend fun readUntilPrompt(): String {
+    private suspend fun readUntilPrompt(enough: ((String) -> Boolean)? = null): String {
         val sb = StringBuilder()
         while (true) {
             val count = transport.read(readBuffer)
@@ -208,6 +281,11 @@ class Elm327Connection(
             if (count == 0) continue
             sb.append(String(readBuffer, 0, count, Charsets.US_ASCII))
             if (sb.contains('>')) return sb.substring(0, sb.indexOf(">"))
+            if (enough != null && !stoppedEarly && enough(sb.toString())) {
+                // Un espacio hace que el ELM327 deje de esperar más tramas; el clon que lo ignore termina normal.
+                stoppedEarly = true
+                transport.write(" ".toByteArray(Charsets.US_ASCII))
+            }
         }
     }
 
@@ -298,6 +376,9 @@ class Elm327Connection(
     companion object {
         const val DEFAULT_TIMEOUT_MS = 1_500L
         private const val RESYNC_TIMEOUT_MS = 800L
+        private const val MAX_EARLY_STOP_FAILURES = 30
+        /** Contestan con información, no con "OK". */
+        private val INFO_COMMANDS = listOf("ATI", "ATDP", "ATRV", "AT@1", "ATWS")
         const val RESET_TIMEOUT_MS = 4_000L
         const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
         const val FUNCTIONAL_HEADER = "7DF"

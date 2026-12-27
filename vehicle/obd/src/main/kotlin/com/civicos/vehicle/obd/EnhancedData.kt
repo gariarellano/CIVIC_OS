@@ -64,9 +64,14 @@ sealed interface EnhancedReadResult {
     /**
      * La ECU empezó a responder un mensaje largo pero sólo llegó una parte
      * (pasa con algunos adaptadores al preguntar a todas las ECU). [data] son
-     * los bytes recibidos tras el identificador; no se decodifican.
+     * los bytes recibidos en orden tras el identificador; de [partial] sí se pueden leer las señales
+     * cuyas partes llegaron.
      */
-    data class Incomplete(val did: Int, val data: IntArray, val received: Int, val expected: Int) : EnhancedReadResult {
+    data class Incomplete(
+        val did: Int, val data: IntArray, val received: Int, val expected: Int,
+        /** Lo que llegó, cada byte en su lugar, si el escáner entregó las tramas con su número. */
+        val partial: IsoTpFrames.SparseMessage? = null,
+    ) : EnhancedReadResult {
         val hex: String get() = data.joinToString(" ") { it.toString(16).uppercase().padStart(2, '0') }
         override fun equals(other: Any?) = other is Incomplete && other.did == did && other.data.contentEquals(data) &&
             other.received == received && other.expected == expected
@@ -101,7 +106,8 @@ object EnhancedResponseParser {
                 return if (a.complete) {
                     if (data.isEmpty()) EnhancedReadResult.Failure("Respuesta sin datos") else EnhancedReadResult.Value(did, data)
                 } else {
-                    EnhancedReadResult.Incomplete(did, data, b.size, a.expected)
+                    val partial = IsoTpFrames.assembleSparse(lines, sender = "0E")
+                    EnhancedReadResult.Incomplete(did, data, partial?.received ?: b.size, a.expected, partial)
                 }
             }
             if (a.expected > 0 && b.isEmpty() && a.missingFrames.isNotEmpty()) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.2] — 2026-12-26
+### Mejorado
+- Lectura más rápida: la app ya no vacía la entrada antes de cada comando ni descansa entre vueltas que ya tardaron, y los
+  datos comunes se piden juntos y sin esperar a más computadoras si el escáner lo aguanta. Se mide al conectar y, si empieza
+  a fallar, regresa sola a pedir uno por uno.
+- Datos Honda: se corta la espera en cuanto llega la parte que se usa, se repite de inmediato si se perdió y se pide primero lo
+  más atrasado. Varias consultas comparten la preparación del escáner.
+- Laboratorio: en lugar de «incompleta» dice si llegó el dato que se buscaba, muestra las señales que sí llegaron y repite solo.
+### Añadido
+- Laboratorio → Adaptador → «Medir mi escáner»: compara formas de leer en el auto. PENDIENTE correrlo en el Civic.
+- Modo técnico: datos por segundo, tiempo promedio y en cuántas respuestas llegó el dato buscado.
+
 ## [0.13.1] — 2026-12-26
 ### Corregido
 - Palanca, transmisión y aire acondicionado siempre en N/D. La app cortaba cada consulta Honda a 1 s y el escáner puede

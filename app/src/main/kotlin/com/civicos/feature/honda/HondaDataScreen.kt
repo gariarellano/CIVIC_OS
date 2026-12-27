@@ -97,6 +97,7 @@ fun HondaDataScreen(state: VehicleUiState, viewModel: HondaDataViewModel = hiltV
             if (ui.leverWatching) viewModel.setLeverWatching(false)
             if (ui.labRunningAll) viewModel.stopLab()
             if (ui.benchmarkProgress != null) viewModel.stopBenchmark()
+            if (ui.scannerProgress != null) viewModel.stopMeasuring()
         }
     }
     LaunchedEffect(realConnected) { viewModel.refreshAdapterInfo() }
@@ -146,12 +147,11 @@ private fun LabSidebar(
     val colors = CivicTheme.colors
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
-    val responded = ui.labResults.values.count { it.result is EnhancedReadResult.Value }
+    val responded = ui.labResults.values.count { it.result is EnhancedReadResult.Value || it.result is EnhancedReadResult.Incomplete }
     val tested = ui.labResults.size
     var decodedSignals = 0
     for ((did, p) in ui.labResults) {
-        val data = (p.result as? EnhancedReadResult.Value)?.data ?: continue
-        decodedSignals += viewModel.catalog.firstOrNull { it.did == did }?.signals?.count { it.decode(data) != null } ?: 0
+        decodedSignals += viewModel.catalog.firstOrNull { it.did == did }?.arrived(p.result) ?: 0
     }
     val pcmRoute = ui.labResults.values.mapNotNull { it.route }.firstOrNull { it == EcuRoute.PCM_11 || it == EcuRoute.PCM_29 }
 
@@ -344,14 +344,17 @@ private fun DidCard(
 ) {
     val colors = CivicTheme.colors
     val value = probe?.result as? EnhancedReadResult.Value
+    val partial = probe?.result as? EnhancedReadResult.Incomplete
+    // Con partes perdidas también sirve si llegó todo lo que se lee de este bloque.
+    val gotAll = value != null || partial != null && did.signals.isNotEmpty() && did.arrived(partial) == did.signals.size
     val stripe = when {
-        value != null -> colors.success
-        probe?.result is EnhancedReadResult.Incomplete -> colors.warning
+        gotAll -> colors.success
+        partial != null -> colors.warning
         else -> evidenceColor(did.evidence)
     }
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(CardShape).background(colors.card)
-            .border(1.dp, if (value != null) colors.success.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.6f), CardShape),
+            .border(1.dp, if (gotAll) colors.success.copy(alpha = 0.5f) else colors.outline.copy(alpha = 0.6f), CardShape),
     ) {
         // Franja de color: de un vistazo, qué tan confirmada está la consulta.
         Box(Modifier.width(6.dp).fillMaxHeight().background(stripe))
@@ -391,7 +394,7 @@ private fun DidCard(
                 Spacer(Modifier.height(10.dp))
                 did.signals.chunked(4).forEach { row ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { sig -> SignalTile(sig, value?.data?.takeIf { did.bytesNeeded <= it.size }, Modifier.weight(1f)) }
+                        row.forEach { sig -> SignalTile(sig, sig.valueIn(probe?.result), Modifier.weight(1f)) }
                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
@@ -402,12 +405,13 @@ private fun DidCard(
                     when {
                         busy -> "Consultando…"
                         probe == null -> "Rutas: " + did.routes.joinToString(" → ") { it.shortLabel }
+                        partial != null -> did.describePartial(partial)
                         probe.route != null -> "✓ Respondió por ${probe.route.shortLabel} · ${TimeFormat.timeWithSeconds(probe.atMs)}"
                         else -> probe.attempts.joinToString(" · ") { (r, res) -> r.shortLabel + ": " + shortDescribe(res) }
                     },
                     color = when {
-                        probe?.route != null -> colors.success
-                        probe?.result is EnhancedReadResult.Incomplete -> colors.warning
+                        probe?.route != null || gotAll -> colors.success
+                        partial != null -> colors.warning
                         else -> colors.secondaryText
                     },
                     fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
@@ -431,9 +435,8 @@ private fun DidCard(
 
 /** Mosaico de una señal: nombre arriba, valor grande abajo (N/D si no hay dato). */
 @Composable
-private fun SignalTile(sig: BitSignal, data: IntArray?, modifier: Modifier) {
+private fun SignalTile(sig: BitSignal, decoded: Double?, modifier: Modifier) {
     val colors = CivicTheme.colors
-    val decoded = data?.let { sig.decode(it) }
     val doubtful = decoded != null && !sig.isPlausible(decoded)
     Column(
         modifier.clip(RoundedCornerShape(12.dp)).background(colors.cardElevated).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -466,7 +469,7 @@ private fun formatSignal(value: Double, decimals: Int): String =
 
 private fun shortDescribe(result: EnhancedReadResult): String = when (result) {
     is EnhancedReadResult.Value -> "responde"
-    is EnhancedReadResult.Incomplete -> "incompleta"
+    is EnhancedReadResult.Incomplete -> "llegó una parte"
     is EnhancedReadResult.Negative -> if (result.code == 0x31 || result.code == 0x11) "no existe" else "rechazada"
     EnhancedReadResult.NoResponse -> "sin respuesta"
     is EnhancedReadResult.Failure -> result.message
@@ -531,11 +534,12 @@ private fun AdapterSection(ui: HondaDataUiState, canInteract: Boolean, viewModel
                 style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
             )
         }
+        MeasureScannerCard(ui, canInteract, viewModel)
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Prueba de velocidad") {
                 val running = ui.benchmarkProgress != null
                 if (running) CivicButton("Detener", onClick = viewModel::stopBenchmark, icon = Icons.Outlined.Stop, outlined = true)
-                else CivicButton("Medir 20 s", onClick = viewModel::runBenchmark, icon = Icons.Outlined.Speed, enabled = canInteract)
+                else CivicButton("Medir 20 s", onClick = viewModel::runBenchmark, icon = Icons.Outlined.Speed, enabled = canInteract && ui.scannerProgress == null)
             }
             Spacer(Modifier.height(6.dp))
             Text(
@@ -580,6 +584,52 @@ private fun AdapterSection(ui: HondaDataUiState, canInteract: Boolean, viewModel
                 )
             }
         }
+    }
+}
+
+/** Mide en el auto qué formas de leer aguanta el escáner, para decidir con datos y no a ojo. */
+@Composable
+private fun MeasureScannerCard(ui: HondaDataUiState, canInteract: Boolean, viewModel: HondaDataViewModel) {
+    val colors = CivicTheme.colors
+    CivicCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Medir mi escáner") {
+            if (ui.scannerProgress != null) CivicButton("Detener", onClick = viewModel::stopMeasuring, icon = Icons.Outlined.Stop, outlined = true)
+            else CivicButton("Medir 1 min", onClick = viewModel::measureScanner, icon = Icons.Outlined.Speed, enabled = canInteract && ui.benchmarkProgress == null)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Compara varias formas de leer para saber cuál es la más rápida y con cuál llegan más partes de los datos Honda. " +
+                "Hazlo estacionado y con el motor encendido; mientras mide, el tablero se queda en pausa.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
+        )
+        ui.scannerProgress?.let {
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(progress = { it }, color = colors.primary, trackColor = colors.outline, modifier = Modifier.fillMaxWidth().height(8.dp))
+        }
+        ui.scannerMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.warning) }
+        val report = ui.scannerReport ?: return@CivicCard
+        Spacer(Modifier.height(10.dp))
+        MeasureRow("RPM y velocidad", "Datos por segundo", "Bien leídos", null, header = true)
+        report.standard.forEach { MeasureRow(it.mode.label.replaceFirstChar(Char::uppercase), "%.1f".format(it.valuesPerSecond), "${it.valid} de ${it.asked}", null) }
+        report.blocks.groupBy { it.did }.forEach { (did, rows) ->
+            Spacer(Modifier.height(10.dp))
+            MeasureRow(if (did == 0x2221) "Palanca (22 2221)" else "Aire (22 2610)", "Tarda", "Partes que llegan", "Llegó el dato", header = true)
+            rows.forEach { b ->
+                if (b.accepted) MeasureRow(b.mode.label, b.averageMs?.let { "%.0f ms".format(it) } ?: "N/D", "%.1f de 9".format(b.frames ?: 0.0), "${b.useful} de ${b.reads}")
+                else MeasureRow(b.mode.label, "No lo acepta", "", "")
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeasureRow(name: String, first: String, second: String, third: String?, header: Boolean = false) {
+    val colors = CivicTheme.colors
+    val color = if (header) colors.secondaryText else colors.text
+    val size = if (header) 15.sp else 17.sp
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+        Text(name, color = color, fontSize = size, fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.weight(1.4f))
+        listOf(first, second, third.orEmpty()).forEach { Text(it, color = color, fontSize = size, maxLines = 1, modifier = Modifier.weight(1f)) }
     }
 }
 
@@ -701,7 +751,7 @@ private fun describe(result: EnhancedReadResult?): String = when (result) {
     null -> "Sin consultar"
     is EnhancedReadResult.Value -> "Responde: ${result.hex}"
     is EnhancedReadResult.Incomplete ->
-        "Respuesta incompleta: llegaron ${result.received} de ${result.expected} bytes (${result.hex}). Prueba con «Motor y transmisión (7E0)»."
+        "Llegó una parte: ${result.received} de ${result.expected} bytes (${result.hex})"
     is EnhancedReadResult.Negative -> result.description
     EnhancedReadResult.NoResponse -> "Sin respuesta (N/D)"
     is EnhancedReadResult.Failure -> result.message

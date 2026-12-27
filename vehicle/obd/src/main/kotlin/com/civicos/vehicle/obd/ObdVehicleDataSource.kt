@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 data class ObdPollingConfig(
     /** Intervalo para RPM, velocidad, acelerador y carga. */
@@ -35,9 +37,9 @@ data class ObdPollingConfig(
      * Descanso entre datos Honda (palanca, freno, A/C, transmisión), en veces lo que tardó el último:
      * así un escáner lento no deja sin turno a las RPM y la velocidad. En movimiento pesan más.
      */
-    val hondaRestStopped: Int = 1,
-    val hondaRestMoving: Int = 2,
-    val hondaMinRestMs: Long = 500L,
+    val hondaRestStopped: Double = 1.0,
+    val hondaRestMoving: Double = 1.3,
+    val hondaMinRestMs: Long = 300L,
     /** Cada cuántos ciclos se lee el contador de km (cambia de km en km, no urge). */
     val distanceEveryNCycles: Int = 80,
     val autoReconnect: Boolean = true,
@@ -45,17 +47,70 @@ data class ObdPollingConfig(
     val maxReconnectDelayMs: Long = 30_000L,
 )
 
+/** Atajos para los datos comunes. [quick]: no esperar a más computadoras. [grouped]: varios por consulta. */
+data class ReadMode(val quick: Boolean, val grouped: Boolean) {
+    fun groups(pids: List<StandardPid>): List<List<StandardPid>> =
+        if (grouped) Elm327ResponseParser.groupPids(pids) else pids.map { listOf(it) }
+
+    fun command(group: List<StandardPid>): String = "01" + group.joinToString("") { it.pid } + if (quick) "1" else ""
+
+    val label: String get() = when {
+        quick && grouped -> "varios juntos y sin espera"
+        grouped -> "varios juntos"
+        quick -> "sin espera"
+        else -> "normal, uno por uno"
+    }
+
+    companion object {
+        val SAFE = ReadMode(quick = false, grouped = false)
+        val ALL = listOf(SAFE, ReadMode(quick = true, grouped = false), ReadMode(quick = false, grouped = true), ReadMode(quick = true, grouped = true))
+    }
+}
+
+/** Formas de recibir un bloque Honda largo que se comparan en el Laboratorio. */
+enum class BlockMode(
+    val label: String,
+    val suffix: String = "",
+    val setup: List<String> = emptyList(),
+    val reset: List<String> = emptyList(),
+    val stopEarly: Boolean = false,
+) {
+    NORMAL("Normal"),
+    EARLY("Cortar al llegar", stopEarly = true),
+    COUNTED("Avisar que son 9", suffix = "9"),
+    SPACED_20("Pausa de 20 ms", setup = listOf("ATFCSH18DA0EF1", "ATFCSD300014", "ATFCSM1"), reset = listOf("ATFCSM0")),
+    SPACED_60(
+        "Pausa de 60 ms", setup = listOf("ATFCSH18DA0EF1", "ATFCSD30003C", "ATFCSM1", "ATST96"), reset = listOf("ATFCSM0", "ATST32"),
+    ),
+}
+
+data class ScannerReport(val standard: List<Standard>, val blocks: List<Block>) {
+    data class Standard(val mode: ReadMode, val valuesPerSecond: Double, val valid: Int, val asked: Int)
+    /** [frames]: partes que llegaron en promedio, de 9. [useful]: veces que llegó la que trae el dato. */
+    data class Block(
+        val mode: BlockMode, val did: Int, val accepted: Boolean, val averageMs: Double?, val frames: Double?, val useful: Int, val reads: Int,
+    )
+}
+
 /** Última respuesta a una consulta Honda, tal como llegó. */
-data class HondaExchange(val header: String, val durationMs: Long, val understood: Boolean, val raw: List<String>)
+data class HondaExchange(val header: String, val durationMs: Long, val understood: Boolean, val useful: Boolean, val raw: List<String>)
 
 data class HondaLinkStatus(
     val asked: Int = 0,
     val answered: Int = 0,
+    /** Respuestas en las que llegó el pedazo que se necesitaba. */
+    val useful: Int = 0,
+    val totalMs: Long = 0,
+    /** Cómo se piden los datos comunes con este escáner y cuántos llegan por segundo. */
+    val readMode: ReadMode = ReadMode.SAFE,
+    val standardPerSecond: Double? = null,
     val last: Map<String, HondaExchange> = emptyMap(),
     /** Veces que se perdió la conexión desde que se abrió la app, y por qué la última. */
     val drops: Int = 0,
     val lastDrop: String? = null,
-)
+) {
+    val averageMs: Long? get() = if (asked == 0) null else totalMs / asked
+}
 
 /**
  * Fuente de datos real basada en un ELM327. Sólo consulta los PIDs que el
@@ -93,6 +148,8 @@ class ObdVehicleDataSource(
     val protocol: Elm327Protocol? get() = connection?.protocol
 
     private var job: Job? = null
+    /** Los atajos fallaron con este escáner: no se vuelven a probar hasta reiniciar la conexión a mano. */
+    private var shortcutsFailed = false
     @Volatile private var connection: Elm327Connection? = null
 
     val fastPids = listOf(
@@ -111,6 +168,7 @@ class ObdVehicleDataSource(
 
     override suspend fun start() {
         if (job?.isActive == true) return
+        shortcutsFailed = false
         job = scope.launch { runLoop() }
     }
 
@@ -173,19 +231,47 @@ class ObdVehicleDataSource(
         val honda = if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) HondaLivePoller(clock) else null
         var nextHondaMs = 0L
         val supported = _supportedPids.value
+        var mode = chooseReadMode(conn, supported)
+        var misses = 0
+        _hondaLink.update { it.copy(readMode = mode) }
+        var windowStart = clock()
+        var decodedInWindow = 0
         while (true) {
             if (pollingPaused) {
                 delay(100)
                 continue
             }
+            val cycleStart = clock()
             val pids = buildList {
                 addAll(fastPids.filter { it.pidNumber in supported })
                 if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
             }
             var decodedThisCycle = 0
-            for (pid in pids) {
-                val response = conn.execute(pid.command)
-                if (response is Elm327Response.Timeout || response is Elm327Response.Error) {
+            val cycleMode = mode
+            for (group in cycleMode.groups(pids)) {
+                var response = conn.execute(cycleMode.command(group))
+                var values = Elm327ResponseParser.decodeGroup(response, group)
+                if (cycleMode != ReadMode.SAFE) {
+                    if (values.size == group.size) {
+                        if (misses > 0) misses--
+                    } else {
+                        // Se vuelve a pedir de la forma segura; si los atajos fallan seguido, ya no se usan.
+                        misses += MISS_WEIGHT
+                        if (misses >= MAX_MISSES) {
+                            mode = ReadMode.SAFE
+                            shortcutsFailed = true
+                            _hondaLink.update { it.copy(readMode = mode) }
+                        }
+                        values = buildMap {
+                            for (pid in group) {
+                                response = conn.execute(pid.command)
+                                Elm327ResponseParser.decodePid(response, pid)?.let { put(pid, it) }
+                                if (response is Elm327Response.Timeout) break
+                            }
+                        }
+                    }
+                }
+                if (values.isEmpty() && (response is Elm327Response.Timeout || response is Elm327Response.Error)) {
                     consecutiveFailures++
                     if (consecutiveFailures >= config.maxConsecutiveFailures) {
                         throw ObdTransportException("Se perdió la comunicación con el adaptador")
@@ -193,10 +279,15 @@ class ObdVehicleDataSource(
                     continue
                 }
                 consecutiveFailures = 0
-                Elm327ResponseParser.decodePid(response, pid)?.let {
-                    applyValue(pid, it)
-                    decodedThisCycle++
-                }
+                values.forEach { (pid, value) -> applyValue(pid, value) }
+                decodedThisCycle += values.size
+            }
+            decodedInWindow += decodedThisCycle
+            if (clock() - windowStart >= RATE_WINDOW_MS) {
+                val rate = decodedInWindow * 1000.0 / (clock() - windowStart)
+                _hondaLink.update { it.copy(standardPerSecond = rate) }
+                windowStart = clock()
+                decodedInWindow = 0
             }
             // Si nada útil llegó en toda la vuelta, el encabezado pudo quedar mal: se regresa al normal.
             if (pids.isNotEmpty() && decodedThisCycle == 0) {
@@ -217,39 +308,97 @@ class ObdVehicleDataSource(
                     val started = clock()
                     pollHonda(conn, honda, stopped)
                     val rest = (clock() - started) * if (stopped) config.hondaRestStopped else config.hondaRestMoving
-                    nextHondaMs = clock() + maxOf(rest, config.hondaMinRestMs)
+                    nextHondaMs = clock() + maxOf(rest.toLong(), config.hondaMinRestMs)
                 }
                 _snapshot.update { honda.applyTo(it, isStopped()) }
             }
             cycle++
-            delay(config.fastIntervalMs)
+            // El intervalo es de vuelta a vuelta: si ésta ya tardó más, no se espera otra vez completo.
+            delay((config.fastIntervalMs - (clock() - cycleStart)).coerceAtLeast(MIN_PAUSE_MS))
         }
     }
 
     /** Sin velocidad conocida se trata como en movimiento. */
     private fun isStopped(): Boolean = _snapshot.value.speedKmh?.let { it < 1.0 } == true
 
-    /** Que un dato Honda no conteste no cuenta como pérdida del adaptador. */
+    /**
+     * Uno o varios datos Honda seguidos, según el tiempo que haya. Que uno no conteste no cuenta como
+     * pérdida del adaptador.
+     */
     private suspend fun pollHonda(conn: Elm327Connection, honda: HondaLivePoller, stopped: Boolean) {
-        val did = honda.nextDid() ?: return
+        val burstStart = clock()
         val header = honda.header
-        val started = clock()
-        val command = "22" + did.toString(16).uppercase().padStart(4, '0')
-        val response = conn.executeDirect(header, EcuRoute.PCM_29.receiveFilter!!, listOf(command), HONDA_TIMEOUT_MS).single()
-        honda.onResponse(did, response, stopped)
-        val raw = when (response) {
-            is Elm327Response.Data -> response.lines
-            Elm327Response.NoData -> listOf("NO DATA")
-            is Elm327Response.Error -> listOf(response.raw)
-            is Elm327Response.Timeout -> listOf("Sin respuesta en ${response.timeoutMs} ms")
+        var did = honda.nextDid() ?: return
+        val problem = conn.direct(header, EcuRoute.PCM_29.receiveFilter!!) { ask ->
+            for (n in 1..HONDA_MAX_PER_BURST) {
+                val started = clock()
+                val current = did
+                val response = ask("22" + current.toString(16).uppercase().padStart(4, '0'), HONDA_TIMEOUT_MS) {
+                    HondaLiveDecoder.enough(it, current, withBrake = stopped)
+                }
+                honda.onResponse(current, response, stopped)
+                recordHonda(current, header, response, clock() - started)
+                // Tras una falla, o si ya se llevó su tiempo, sigue lo principal.
+                if (HondaLiveDecoder.message(response, current) == null || clock() - burstStart >= HONDA_BURST_MS) break
+                did = honda.nextDid(sameBurst = true) ?: break
+            }
         }
-        val ok = HondaLiveDecoder.message(response, did) != null
+        if (problem != null) {
+            honda.onResponse(did, problem, stopped)
+            recordHonda(did, header, problem, clock() - burstStart)
+        }
+    }
+
+    private fun recordHonda(did: Int, header: String, response: Elm327Response, durationMs: Long) {
+        val m = HondaLiveDecoder.message(response, did)
+        val exchange = HondaExchange(
+            "ATSH$header", durationMs, understood = m != null, useful = m != null && HondaLiveDecoder.hasUsefulBytes(m, did), raw = response.rawLines(),
+        )
         _hondaLink.update {
             it.copy(
-                asked = it.asked + 1, answered = it.answered + if (ok) 1 else 0,
-                last = it.last + (command to HondaExchange("ATSH$header", clock() - started, ok, raw)),
+                asked = it.asked + 1, answered = it.answered + if (exchange.understood) 1 else 0, useful = it.useful + if (exchange.useful) 1 else 0,
+                totalMs = it.totalMs + durationMs,
+                last = it.last + ("22" + did.toString(16).uppercase().padStart(4, '0') to exchange),
             )
         }
+    }
+
+    private fun Elm327Response.rawLines(): List<String> = when (this) {
+        is Elm327Response.Data -> lines
+        Elm327Response.NoData -> listOf("NO DATA")
+        is Elm327Response.Error -> listOf(raw)
+        is Elm327Response.Timeout -> listOf("Sin respuesta en $timeoutMs ms")
+    }
+
+    /**
+     * Mide qué atajos aguanta este escáner con las RPM y la velocidad. Un 1 al final ("010C1") le dice
+     * que no espere a más computadoras, y "010C0D" pide los dos datos juntos. No todos los clones los
+     * entienden: un atajo se queda sólo si contesta bien todas las veces y de verdad tarda menos.
+     */
+    private suspend fun chooseReadMode(conn: Elm327Connection, supported: Set<Int>): ReadMode {
+        val pids = listOf(StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED)
+        if (shortcutsFailed || pids.any { it.pidNumber !in supported }) return ReadMode.SAFE
+        var best = ReadMode.SAFE
+        var bestMs = timeOf(conn, best, pids) ?: return ReadMode.SAFE
+        for (mode in ReadMode.ALL.drop(1)) {
+            val ms = timeOf(conn, mode, pids) ?: continue
+            if (ms + MIN_GAIN_MS <= bestMs) {
+                best = mode
+                bestMs = ms
+            }
+        }
+        return best
+    }
+
+    /** Milisegundos por vuelta leyendo [pids], o null si alguna respuesta no sirvió. */
+    private suspend fun timeOf(conn: Elm327Connection, mode: ReadMode, pids: List<StandardPid>): Long? {
+        val start = clock()
+        repeat(MODE_TEST_READS) {
+            for (group in mode.groups(pids)) {
+                if (Elm327ResponseParser.decodeGroup(conn.execute(mode.command(group)), group).size != group.size) return null
+            }
+        }
+        return (clock() - start) / MODE_TEST_READS
     }
 
     /**
@@ -399,6 +548,67 @@ class ObdVehicleDataSource(
         }
     }
 
+    /**
+     * Compara, con el auto detenido, las formas de pedirle datos a este escáner: cuánto tarda cada una y
+     * cuántas partes de un bloque Honda llegan. Sólo mide; no cambia cómo lee la app.
+     */
+    suspend fun measureScanner(onProgress: (Float) -> Unit = {}): ScannerReport? {
+        val conn = connection ?: return null
+        if (!_connectionState.value.isConnected) return null
+        pollingPaused = true
+        try {
+            delay(300)
+            conn.restoreDefaultHeader()
+            val total = ReadMode.ALL.size + BlockMode.entries.size * BLOCK_DIDS.size
+            var done = 0
+            val pids = listOf(StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED)
+            val standard = ReadMode.ALL.map { mode ->
+                val start = clock()
+                var values = 0
+                repeat(MEASURE_STANDARD_READS) {
+                    for (g in mode.groups(pids)) values += Elm327ResponseParser.decodeGroup(conn.execute(mode.command(g)), g).size
+                }
+                onProgress(++done / total.toFloat())
+                ScannerReport.Standard(mode, values * 1000.0 / (clock() - start).coerceAtLeast(1), values, MEASURE_STANDARD_READS * pids.size)
+            }
+            val blocks = if (conn.protocol != Elm327Protocol.ISO_15765_4_CAN_29_500) emptyList() else BlockMode.entries.flatMap { mode ->
+                BLOCK_DIDS.map { did ->
+                    // Si se detiene a la mitad, primero se deja el escáner como estaba.
+                    val block = withContext(NonCancellable) { measureBlock(conn, mode, did) }
+                    onProgress(++done / total.toFloat())
+                    block
+                }
+            }
+            return ScannerReport(standard, blocks)
+        } finally {
+            pollingPaused = false
+        }
+    }
+
+    private suspend fun measureBlock(conn: Elm327Connection, mode: BlockMode, did: Int): ScannerReport.Block {
+        val command = "22" + did.toString(16).uppercase().padStart(4, '0') + mode.suffix
+        var accepted = true
+        val times = mutableListOf<Long>()
+        val frames = mutableListOf<Int>()
+        var useful = 0
+        val problem = conn.direct(EcuRoute.PCM_29.fullHeader, EcuRoute.PCM_29.receiveFilter!!) { ask ->
+            for (c in mode.setup) if (ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null) !is Elm327Response.Data) accepted = false
+            if (accepted) repeat(MEASURE_BLOCK_READS) {
+                val start = clock()
+                val enough: ((String) -> Boolean)? = if (mode.stopEarly) { text -> HondaLiveDecoder.enough(text, did, withBrake = false) } else null
+                val m = ask(command, HONDA_TIMEOUT_MS, enough)
+                times += clock() - start
+                val sparse = HondaLiveDecoder.message(m, did)
+                if (sparse != null && HondaLiveDecoder.hasUsefulBytes(sparse, did)) useful++
+                frames += (m as? Elm327Response.Data)?.lines?.count { it.replace(" ", "").startsWith("18DAF10E") } ?: 0
+            }
+            for (c in mode.reset) ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null)
+        }
+        return ScannerReport.Block(mode, did, accepted && problem == null && frames.any { it > 0 }, times.averageOrNull(), frames.map { it.toLong() }.averageOrNull(), useful, times.size)
+    }
+
+    private fun List<Long>.averageOrNull(): Double? = if (isEmpty()) null else average()
+
     override suspend fun readFreezeFrame(): FreezeFrameResult {
         val conn = connection
         if (conn == null || !_connectionState.value.isConnected) {
@@ -494,5 +704,19 @@ class ObdVehicleDataSource(
         const val ENHANCED_TIMEOUT_MS = 2_000L
         /** El escáner del auto tarda cerca de 1 s por bloque; cortarlo antes daba siempre N/D. */
         private const val HONDA_TIMEOUT_MS = 2_200L
+        /** Pasado este tiempo ya no se pide otro dato Honda en la misma tanda. */
+        private const val HONDA_BURST_MS = 700L
+        private const val HONDA_MAX_PER_BURST = 3
+        private const val MIN_PAUSE_MS = 20L
+        private const val MODE_TEST_READS = 3
+        private const val MEASURE_STANDARD_READS = 10
+        private const val MEASURE_BLOCK_READS = 5
+        /** Palanca, y A/C: el dato de éste viene en la sexta parte, la que casi nunca llega. */
+        private val BLOCK_DIDS = listOf(HondaLiveDecoder.LEVER_BRAKE, HondaLiveDecoder.AIR_CONDITIONING)
+        private const val MIN_GAIN_MS = 10L
+        /** Una falla pesa como 10 aciertos: con dos seguidas, o más de 1 de cada 10, se dejan los atajos. */
+        private const val MISS_WEIGHT = 10
+        private const val MAX_MISSES = 20
+        private const val RATE_WINDOW_MS = 10_000L
     }
 }

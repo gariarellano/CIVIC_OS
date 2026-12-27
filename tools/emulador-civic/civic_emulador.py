@@ -31,6 +31,7 @@ Todo lo que sale de aquí es SIMULADO. No representa lecturas reales del auto.
 import argparse
 import math
 import random
+import select
 import socket
 import socketserver
 import sys
@@ -484,9 +485,10 @@ class Elm327:
             body = self.at(cmd[2:])
         elif cmd and all(c in "0123456789ABCDEF" for c in cmd):
             if cmd.startswith("22") and self.honda_ms:
-                time.sleep(max(0.0, random.gauss(self.honda_ms, self.honda_ms * 0.1)) / 1000.0)
+                pass  # La espera la hace honda_block.
             elif self.latency_ms:
-                time.sleep(max(0.0, random.gauss(self.latency_ms, self.latency_ms * 0.2)) / 1000.0)
+                # Con el número de respuestas al final no espera a más computadoras.
+                time.sleep((0.4 if len(cmd) % 2 else 1.0) * max(0.0, random.gauss(self.latency_ms, self.latency_ms * 0.2)) / 1000.0)
             body = self.obd(cmd)
         else:
             body = "?"
@@ -739,10 +741,27 @@ class Handler(socketserver.BaseRequestHandler):
                     line, buf = buf.split(b"\r", 1)
                     text = line.decode("ascii", "replace").replace("\n", "")
                     server.stats_count += 1
-                    self.request.sendall(elm.handle(text).encode("ascii"))
+                    if server.honda_ms and text.strip().startswith("22"):
+                        buf = self.honda_block(elm, text, buf)
+                    else:
+                        self.request.sendall(elm.handle(text).encode("ascii"))
         except (ConnectionResetError, BrokenPipeError, OSError):
             pass
         print("[-] Desconectado: %s" % peer)
+
+    def honda_block(self, elm, text, buf):
+        """Como el ELM327: escribe las tramas al llegar, sigue esperando y suelta si recibe cualquier carácter."""
+        out = elm.handle(text)
+        tail = elm.nl + ">"
+        time.sleep(0.15)
+        self.request.sendall(out[:-len(tail)].encode("ascii"))
+        wait = max(0.0, random.gauss(elm.honda_ms, elm.honda_ms * 0.1) / 1000.0 - 0.15)
+        if not buf and select.select([self.request], [], [], wait)[0]:
+            buf = self.request.recv(1024)
+            self.request.sendall(("STOPPED" + elm.nl + tail).encode("ascii"))
+            return buf[1:]
+        self.request.sendall(tail.encode("ascii"))
+        return buf
 
 
 class Server(socketserver.ThreadingTCPServer):

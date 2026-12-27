@@ -131,7 +131,7 @@ class CivicEmulatorIntegrationTest {
         try {
             source.start()
             val s = withTimeout(40_000) {
-                source.snapshot.first { it.gear != null && it.acOn != null && it.acPressureKpa != null && it.transmissionTempC != null && it.distanceSinceClearKm != null }
+                source.snapshot.first { it.gear != null && it.brakePressed != null && it.acOn != null && it.acPressureKpa != null && it.transmissionTempC != null && it.distanceSinceClearKm != null }
             }
             assertEquals(GearPosition.THIRD, s.gear)
             assertEquals(true, s.acOn)

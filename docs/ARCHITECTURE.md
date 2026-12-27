@@ -72,3 +72,7 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
   los datos estándar. Si vence, `Elm327Connection.resync` libera el escáner con un espacio antes del siguiente comando:
   un ELM327 abandona lo que hace si recibe algo antes del `>`. `SlowCloneTransport` reproduce ese comportamiento.
 - v0.13.1: detectado CAN 29/500 en automático, se fija con `ATSP7`. El encabezado se prueba en sus dos formas (8 y 6 dígitos).
+- v0.13.2: `ReadMode` elige al conectar cómo pedir los datos comunes. Los grupos caben siempre en una sola trama (7 bytes) para no
+  depender de las que el escáner pierde, y una respuesta que no coincide exacto se descarta completa.
+- v0.13.2: `Elm327Connection.direct` acepta una condición de «ya llegó»: manda un espacio y el ELM327 suelta la espera. Un clon que
+  lo ignore termina normal; si le estorba al comando siguiente varias veces, se deja de usar.

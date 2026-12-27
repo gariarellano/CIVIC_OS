@@ -112,18 +112,93 @@ class HondaLiveDataTest {
     fun `identifiers that keep failing rest and are asked again`() {
         var now = 0L
         val poller = HondaLivePoller { now }
-        assertEquals(listOf(0x2221, 0x2201, 0x2221, 0x2610, 0x2221, 0x2613, 0x2221, 0x2610), List(8) { poller.nextDid() })
-        repeat(5) { poller.onResponse(0x2201, Elm327Response.NoData, stopped = true) }
-        assertFalse(0x2201 in List(8) { poller.nextDid() })
-        listOf(0x2221, 0x2610, 0x2613).forEach { did -> repeat(5) { poller.onResponse(did, Elm327Response.NoData, stopped = true) } }
-        assertNull(poller.nextDid())
-        now = 30_000
-        assertEquals(setOf(0x2221, 0x2201, 0x2610, 0x2613), List(8) { poller.nextDid() }.toSet())
-        // Una respuesta buena borra la cuenta de fallas.
-        repeat(4) { poller.onResponse(0x2221, Elm327Response.NoData, stopped = true) }
-        poller.onResponse(0x2221, Elm327Response.Data(frames(0x2221, emptyMap())), stopped = true)
-        repeat(4) { poller.onResponse(0x2221, Elm327Response.NoData, stopped = true) }
-        assertTrue(0x2221 in List(2) { poller.nextDid() })
+        fun ask(answer: (Int) -> Elm327Response): Int? {
+            val did = poller.nextDid() ?: return null
+            poller.onResponse(did, answer(did), stopped = true)
+            now += 500
+            return did
+        }
+        val full = { did: Int -> Elm327Response.Data(frames(did, emptyMap(), max = 9)) as Elm327Response }
+        // Primero uno de cada uno; después manda la palanca, que es la que cambia de golpe.
+        assertEquals(listOf(0x2221, 0x2201, 0x2610, 0x2613), List(4) { ask(full) })
+        val asked = List(80) { ask(full) }
+        assertTrue(asked.count { it == 0x2221 } > 55)
+        assertEquals(setOf<Int?>(0x2221, 0x2201, 0x2610, 0x2613), asked.toSet())
+        // Uno que no contesta descansa, y si nadie contesta no hay nada que pedir.
+        val silent = List(200) { ask { if (it == 0x2201) Elm327Response.NoData else full(it) } }
+        assertTrue(silent.count { it == 0x2201 } in 5..15)
+        var n = 0
+        while (ask { Elm327Response.NoData } != null) assertTrue(n++ < 60)
+        now += 30_000
+        assertTrue(poller.nextDid() != null)
+    }
+
+    @Test
+    fun `a block without the useful frame is asked again once`() {
+        val poller = HondaLivePoller { 0L }
+        val withoutLever = frames(0x2221, mapOf(13 to 0x80)).filterNot { it.startsWith("18DAF10E22") }
+        assertEquals(0x2221, poller.nextDid())
+        poller.onResponse(0x2221, Elm327Response.Data(withoutLever), stopped = true)
+        assertEquals(0x2221, poller.nextDid())
+        poller.onResponse(0x2221, Elm327Response.Data(withoutLever), stopped = true)
+        assertEquals(0x2201, poller.nextDid())
+    }
+
+    @Test
+    fun `waiting ends when the useful frame arrived or was skipped`() {
+        val f = frames(0x2221, mapOf(13 to 0x80))
+        fun enough(lines: List<String>, brake: Boolean) = HondaLiveDecoder.enough(lines.joinToString("") { "$it\r" }, 0x2221, brake)
+        assertFalse(enough(f.take(2), false))
+        assertTrue(enough(f.take(3), false))
+        assertFalse(enough(f.take(3), true))
+        assertTrue(enough(f.take(5), true))
+        // La 22 se perdió: con la 23 ya se sabe que no viene.
+        assertTrue(enough(f.take(2) + f[3], false))
+        // Una línea a medias todavía no cuenta.
+        assertFalse(HondaLiveDecoder.enough(f.take(3).joinToString("\r"), 0x2221, false))
+        assertFalse(enough(listOf("NO DATA"), false))
+    }
+
+    @Test
+    fun `a cut answer still shows the signals that arrived`() {
+        val lines = frames(0x2221, mapOf(13 to 0x80, 25 to 0x40), lost = setOf(1))
+        val r = EnhancedResponseParser.parse(Elm327Response.Data(lines), 0x2221) as EnhancedReadResult.Incomplete
+        val values = HondaSignalCatalog.LEVER_BRAKE.signals.associate { it.id to it.decode(r.partial!!) }
+        assertEquals(mapOf("lever_main" to 128.0, "lever_low" to 0.0, "brake" to 1.0), values)
+        // Se perdió justo la de la palanca.
+        val cut = EnhancedResponseParser.parse(Elm327Response.Data(frames(0x2221, emptyMap(), lost = setOf(2))), 0x2221) as EnhancedReadResult.Incomplete
+        assertNull(HondaSignalCatalog.LEVER_BRAKE.signals[0].decode(cut.partial!!))
+    }
+
+    @Test
+    fun `the scanner measurement leaves everything as it was`() = runTest {
+        val transport = FakeElm327Transport(civic29(mapOf("ATFCSH18DA0EF1" to "OK", "ATFCSD300014" to "OK", "ATFCSD30003C" to "?", "ATFCSM1" to "OK", "ATFCSM0" to "OK")))
+        val source = ObdVehicleDataSource(
+            { transport }, backgroundScope, ObdPollingConfig(fastIntervalMs = 100, autoReconnect = false), clock = { testScheduler.currentTime },
+        )
+        source.start()
+        advanceTimeBy(3_000)
+        runCurrent()
+        transport.sent.clear()
+        val report = source.measureScanner()!!
+        assertEquals(ReadMode.ALL, report.standard.map { it.mode })
+        assertTrue(report.blocks.filter { it.mode == BlockMode.NORMAL }.all { it.accepted && it.reads == 5 })
+        assertTrue(report.blocks.filter { it.mode == BlockMode.SPACED_60 }.none { it.accepted })
+        assertEquals("ATFCSM0", transport.sent.last { it.startsWith("ATFCSM") })
+        assertEquals(listOf("ATH0", "ATCRA", "ATSHDB33F1"), transport.sent.takeLast(3))
+        source.stop()
+    }
+
+    @Test
+    fun `grouped standard data must match exactly`() {
+        val pids = listOf(StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED)
+        fun decode(line: String) = Elm327ResponseParser.decodeGroup(Elm327Response.Data(listOf(line)), pids)
+        assertEquals(mapOf(StandardPid.ENGINE_RPM to 750.0, StandardPid.VEHICLE_SPEED to 60.0), decode("410C0BB80D3C"))
+        assertEquals(2, decode("410D3C0C0BB8").size)
+        listOf("410C0BB8", "410C0BB80D", "410C0BB80D3C00", "410C0BB80C3C", "410C0BB8113C", "7F0112").forEach { assertTrue(it, decode(it).isEmpty()) }
+        val groups = Elm327ResponseParser.groupPids(StandardPid.entries.toList())
+        assertEquals(StandardPid.entries.toSet(), groups.flatten().toSet())
+        assertTrue(groups.all { g -> 1 + g.sumOf { 1 + it.dataBytes } <= 7 })
     }
 
     @Test

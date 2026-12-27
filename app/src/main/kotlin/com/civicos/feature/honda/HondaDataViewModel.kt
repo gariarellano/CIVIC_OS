@@ -4,16 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.data.VehicleRepository
 import com.civicos.vehicle.obd.BenchmarkResult
+import com.civicos.vehicle.obd.BitSignal
 import com.civicos.vehicle.obd.EcuRoute
 import com.civicos.vehicle.obd.EcuTarget
-import com.civicos.vehicle.obd.HondaDid
-import com.civicos.vehicle.obd.HondaSignalCatalog
-import com.civicos.vehicle.obd.SaePidNames
 import com.civicos.vehicle.obd.EnhancedPid
 import com.civicos.vehicle.obd.EnhancedReadResult
+import com.civicos.vehicle.obd.HondaDid
 import com.civicos.vehicle.obd.HondaEnhancedCatalog
+import com.civicos.vehicle.obd.HondaSignalCatalog
 import com.civicos.vehicle.obd.LeverPosition
+import com.civicos.vehicle.obd.SaePidNames
+import com.civicos.vehicle.obd.ScannerReport
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +25,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class ProbeResult(val result: EnhancedReadResult, val atMs: Long)
 
@@ -77,6 +79,9 @@ data class HondaDataUiState(
     val benchmarkProgress: Float? = null,
     val benchmark: BenchmarkResult? = null,
     val benchmarkMessage: String? = null,
+    val scannerProgress: Float? = null,
+    val scannerReport: ScannerReport? = null,
+    val scannerMessage: String? = null,
 ) {
     /** Identificadores a vigilar: los que respondieron en el escaneo, o los que ya respondió este Civic. */
     val leverDids: List<Int>
@@ -139,10 +144,21 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         _state.update { it.copy(labBusyDid = did.did) }
         for (route in orderedRoutes(did)) {
             val source = repository.obdSource.value
-            val result = source?.readOnRoute(route, did.did)
+            var result = source?.readOnRoute(route, did.did)
                 ?: EnhancedReadResult.Failure("Disponible sólo con el adaptador OBD2 real")
-            attempts += route to result
             source?.lastRawLines?.let { raw[route] = it }
+            // Si faltó una parte con algún dato, se repite y se queda la lectura que traiga más.
+            var tries = 1
+            while (source != null && result is EnhancedReadResult.Incomplete && tries < LAB_TRIES && did.arrived(result) < did.signals.size) {
+                tries++
+                delay(LAB_PAUSE_MS)
+                val again = source.readOnRoute(route, did.did)
+                if (again is EnhancedReadResult.Value || did.arrived(again) > did.arrived(result)) {
+                    result = again
+                    raw[route] = source.lastRawLines
+                }
+            }
+            attempts += route to result
             if (result is EnhancedReadResult.Value) {
                 if (route == EcuRoute.PCM_11 || route == EcuRoute.PCM_29) preferredPcmRoute = route
                 break
@@ -206,6 +222,26 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         }
     }
 
+    /** Compara las formas de leer que aguanta el escáner (unos 45 s, con el sondeo normal en pausa). */
+    fun measureScanner() {
+        if (benchmarkJob?.isActive == true) return
+        benchmarkJob = viewModelScope.launch {
+            val source = repository.obdSource.value
+            _state.update { it.copy(scannerProgress = 0f, scannerMessage = null) }
+            try {
+                val report = source?.measureScanner { p -> _state.update { it.copy(scannerProgress = p) } }
+                _state.update { it.copy(scannerReport = report ?: it.scannerReport, scannerMessage = if (report == null) "Sin conexión con el escáner" else null) }
+            } finally {
+                _state.update { it.copy(scannerProgress = null) }
+            }
+        }
+    }
+
+    fun stopMeasuring() {
+        benchmarkJob?.cancel()
+        _state.update { it.copy(scannerProgress = null, scannerMessage = "Medición detenida") }
+    }
+
     fun stopBenchmark() {
         benchmarkJob?.cancel()
         _state.update { it.copy(benchmarkProgress = null, benchmarkMessage = "Prueba detenida") }
@@ -225,6 +261,16 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
                     "errores ${b.errors} · sin datos ${b.noData} · tiempo agotado ${b.timeouts} de ${b.requests}",
             )
         }
+        s.scannerReport?.let { r ->
+            appendLine("Medición del escáner:")
+            r.standard.forEach { appendLine("  Comunes, ${it.mode.label}: ${"%.1f".format(it.valuesPerSecond)} por s, ${it.valid} de ${it.asked}") }
+            r.blocks.forEach { b ->
+                appendLine(
+                    "  22 ${b.did.toString(16).uppercase()}, ${b.mode.label}: " +
+                        if (b.accepted) "${b.averageMs?.toInt() ?: "-"} ms, ${"%.1f".format(b.frames ?: 0.0)} de 9 partes, dato ${b.useful} de ${b.reads}" else "no lo acepta",
+                )
+            }
+        }
         for (did in catalog) {
             val p = s.labResults[did.did] ?: continue
             appendLine("22 ${did.hexId} [${did.title}]")
@@ -232,9 +278,8 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
                 appendLine("  ${route.shortLabel}: ${describeResult(r)}")
                 p.rawLines[route]?.let { lines -> appendLine("    crudo: " + lines.joinToString(" | ")) }
             }
-            val data = (p.result as? EnhancedReadResult.Value)?.data
-            if (data != null) did.signals.forEach { sig ->
-                appendLine("  ${sig.label}: ${sig.decode(data)?.let { "%.${sig.decimals}f".format(it) } ?: "N/D"} ${sig.unit}")
+            did.signals.forEach { sig ->
+                appendLine("  ${sig.label}: ${sig.valueIn(p.result)?.let { "%.${sig.decimals}f".format(it) } ?: "N/D"} ${sig.unit}")
             }
         }
     }
@@ -362,14 +407,36 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         private const val LIVE_INTERVAL_MS = 2_000L
         private const val LEVER_INTERVAL_MS = 1_000L
         private const val LAB_PAUSE_MS = 300L
+        private const val LAB_TRIES = 3
         private const val BENCHMARK_MS = 20_000L
+    }
+}
+
+/** Valor de la señal en esta respuesta, o null si no llegó la parte que lo trae. */
+fun BitSignal.valueIn(result: EnhancedReadResult?): Double? = when (result) {
+    is EnhancedReadResult.Value -> decode(result.data)
+    is EnhancedReadResult.Incomplete -> result.partial?.let { decode(it) }
+    else -> null
+}
+
+/** Cuántas señales del identificador llegaron en esta respuesta. */
+fun HondaDid.arrived(result: EnhancedReadResult?): Int = signals.count { it.valueIn(result) != null }
+
+/** Una respuesta a la que le faltan partes, dicha según si llegó lo que se buscaba. */
+fun HondaDid.describePartial(result: EnhancedReadResult.Incomplete): String {
+    val arrived = arrived(result)
+    return when {
+        signals.isEmpty() -> "Llegó una parte: ${result.received} de ${result.expected} bytes"
+        arrived == signals.size -> "Llegó lo que se necesita (el resto del bloque no hace falta)"
+        arrived > 0 -> "Llegaron $arrived de ${signals.size} datos; repite para buscar los demás"
+        else -> "El auto contestó, pero tu escáner perdió la parte con este dato"
     }
 }
 
 fun describeResult(result: EnhancedReadResult?): String = when (result) {
     null -> "Sin consultar"
     is EnhancedReadResult.Value -> "Responde: ${result.hex}"
-    is EnhancedReadResult.Incomplete -> "Incompleta: ${result.received} de ${result.expected} bytes (${result.hex})"
+    is EnhancedReadResult.Incomplete -> "Llegó una parte: ${result.received} de ${result.expected} bytes"
     is EnhancedReadResult.Negative -> result.description
     EnhancedReadResult.NoResponse -> "Sin respuesta"
     is EnhancedReadResult.Failure -> result.message

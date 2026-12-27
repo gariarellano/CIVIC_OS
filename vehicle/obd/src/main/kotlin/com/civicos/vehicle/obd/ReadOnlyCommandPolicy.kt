@@ -27,14 +27,15 @@ object ReadOnlyCommandPolicy {
         // Sólo motor (0E), transmisión (1D) y bolsas de aire (53, únicamente para leer códigos). ATCRA sin argumento quita el filtro.
         Regex("^ATCP18$"), Regex("^ATSH(18)?(DA0EF1|DA1DF1|DA53F1|DB33F1)$"), Regex("^ATCRA(18DAF10E|18DAF11D|18DAF153)?$"),
         // Control de flujo ISO-TP del propio adaptador (sólo cómo recibe respuestas largas).
-        Regex("^ATFCSH18(DA0EF1|DA1DF1)$"), Regex("^ATFCSD300014$"), Regex("^ATFCSM[01]$"),
+        Regex("^ATFCSH18(DA0EF1|DA1DF1)$"), Regex("^ATFCSD3000(14|3C)$"), Regex("^ATFCSM[01]$"),
     )
 
     /**
      * Servicio 0x22 (ReadDataByIdentifier, sólo lectura) con exactamente un
-     * identificador de 2 bytes. Se usa para los datos propios de Honda.
+     * identificador de 2 bytes. Se usa para los datos propios de Honda. El dígito final opcional no se
+     * manda al auto: le dice al ELM327 cuántas tramas esperar.
      */
-    private val readDataByIdentifier = Regex("^22[0-9A-F]{4}$")
+    private val readDataByIdentifier = Regex("^22[0-9A-F]{4}[1-9]?$")
 
     /** Servicio 0x19 (ReadDTCInformation), subfunción 02 con todos los estados. Sólo lee. */
     private const val READ_DTC_BY_STATUS = "1902FF"

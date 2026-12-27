@@ -131,6 +131,41 @@ object Elm327ResponseParser {
     }
 
     /**
+     * Junta datos comunes para pedirlos en una sola consulta. Cada grupo cabe en una trama (7 bytes con el
+     * 41), así nunca depende de las tramas que el escáner pierde.
+     */
+    fun groupPids(pids: List<StandardPid>): List<List<StandardPid>> {
+        val groups = mutableListOf<MutableList<StandardPid>>()
+        for (pid in pids) {
+            val fits = groups.firstOrNull { g -> g.sumOf { 1 + it.dataBytes } + 1 + pid.dataBytes <= 6 }
+            if (fits != null) fits += pid else groups += mutableListOf(pid)
+        }
+        return groups
+    }
+
+    /**
+     * Respuesta a varios datos en una consulta ("410C0BB80D3C"). Sólo vale si trae exactamente lo que se
+     * pidió: con un byte de más o de menos no se sabe qué es cada cosa y se descarta completa.
+     */
+    fun decodeGroup(response: Elm327Response, pids: List<StandardPid>): Map<StandardPid, Double> {
+        if (pids.size == 1) return decodePid(response, pids[0])?.let { mapOf(pids[0] to it) }.orEmpty()
+        for (line in (response as? Elm327Response.Data)?.lines.orEmpty()) {
+            val bytes = hexToBytes(line) ?: continue
+            if (bytes[0] != 0x41 || bytes.size != 1 + pids.sumOf { 1 + it.dataBytes }) continue
+            val values = mutableMapOf<StandardPid, Double>()
+            var i = 1
+            while (i < bytes.size) {
+                val pid = pids.firstOrNull { it.pidNumber == bytes[i] && it !in values } ?: break
+                if (i + pid.dataBytes >= bytes.size) break
+                values[pid] = pid.decode(bytes.copyOfRange(i + 1, i + 1 + pid.dataBytes)) ?: break
+                i += 1 + pid.dataBytes
+            }
+            if (values.size == pids.size) return values
+        }
+        return emptyMap()
+    }
+
+    /**
      * Decodifica las respuestas de "PIDs soportados" (0100, 0120, 0140...).
      * Devuelve el conjunto de PIDs (números) que la ECU declara soportar.
      */
