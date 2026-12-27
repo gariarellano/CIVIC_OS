@@ -16,6 +16,8 @@ class SlowCloneTransport(
     private val ignoresWhileBusy: Boolean = false,
     /** Escribe las tramas al llegar y luego se queda esperando más, como el ELM327. Si es null, todo sale al final. */
     private val firstTextMs: ((String) -> Long?)? = null,
+    /** Clon que se traba este tiempo si le llega algo mientras está ocupado. */
+    private val hangMs: Long = 20,
     seed: Int = 7,
 ) : ObdTransport {
     override val description = "Clon lento"
@@ -48,7 +50,7 @@ class SlowCloneTransport(
             interruptions++
             if (ignoresWhileBusy) return
             output.removeAll { it.first > now }
-            busyUntil = now + 20
+            busyUntil = now + hangMs
             output += busyUntil to "STOPPED\r\r>"
             text = text.drop(1)
         }
