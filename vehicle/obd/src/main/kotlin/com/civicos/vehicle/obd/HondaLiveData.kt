@@ -78,27 +78,47 @@ class HondaLivePoller(private val clock: () -> Long) {
     private var acPressure: Reading<Double>? = null
     private var transmission: Reading<Double>? = null
 
-    private val failures = mutableMapOf<Int, Int>()
-    private val answered = mutableSetOf<Int>()
+    /** Fallas seguidas de cada dato y cuándo fue la última. */
+    private val failures = mutableMapOf<Int, Reading<Int>>()
     private var turn = 0
+    private var leverTurn = true
 
-    /** La palanca siempre; lo demás cambia despacio y se turna. */
-    fun nextDids(): List<Int> {
-        val slow = SLOW_DIDS.filterNot(::isGivenUp)
-        val next = if (slow.isEmpty()) null else slow[turn++ % slow.size]
-        return listOfNotNull(HondaLiveDecoder.LEVER_BRAKE.takeUnless(::isGivenUp), next)
+    /** Forma del encabezado: hay clones que sólo entienden una. Se queda la primera que funcione. */
+    private var headerIndex = 0
+    private var headerFailures = 0
+    private var headerConfirmed = false
+    val header: String get() = HEADERS[headerIndex]
+
+    /**
+     * Uno a la vez, porque cada uno puede tardar un segundo o más: la palanca un turno sí y uno no;
+     * lo demás cambia despacio y se reparte el otro. null si por ahora no hay nada que pedir.
+     */
+    fun nextDid(): Int? {
+        val lever = HondaLiveDecoder.LEVER_BRAKE.takeUnless(::isResting)
+        val slow = SLOW_DIDS.filterNot(::isResting)
+        val askLever = lever != null && (leverTurn || slow.isEmpty())
+        leverTurn = !askLever
+        return if (askLever) lever else slow.getOrNull(if (slow.isEmpty()) 0 else turn++ % slow.size)
     }
 
-    /** Un dato que nunca contestó deja de pedirse hasta la siguiente conexión. */
-    private fun isGivenUp(did: Int) = did !in answered && (failures[did] ?: 0) >= MAX_FAILURES
+    /** Un dato que falla varias veces seguidas descansa un rato, pero nunca se abandona. */
+    private fun isResting(did: Int): Boolean {
+        val f = failures[did] ?: return false
+        return f.value >= MAX_FAILURES && clock() - f.atMs < REST_MS
+    }
 
     fun onResponse(did: Int, response: Elm327Response, stopped: Boolean) {
         val m = HondaLiveDecoder.message(response, did)
         if (m == null) {
-            failures[did] = (failures[did] ?: 0) + 1
+            if (!headerConfirmed && ++headerFailures >= FAILURES_PER_HEADER) {
+                headerFailures = 0
+                headerIndex = (headerIndex + 1) % HEADERS.size
+            }
+            failures[did] = Reading((failures[did]?.value ?: 0) + 1, clock())
             return
         }
-        answered += did
+        failures -= did
+        headerConfirmed = true
         val now = clock()
         when (did) {
             HondaLiveDecoder.LEVER_BRAKE -> {
@@ -137,18 +157,24 @@ class HondaLivePoller(private val clock: () -> Long) {
 
     companion object {
         const val MAX_FAILURES = 5
+        const val REST_MS = 30_000L
+        const val FAILURES_PER_HEADER = 3
+        /** El primero es el que funcionó con este mismo escáner en la laptop. */
+        val HEADERS = listOf("18DA0EF1", "DA0EF1")
         const val LEVER_TTL_MS = 15_000L
         const val BRAKE_TTL_MS = 5_000L
         const val SLOW_TTL_MS = 60_000L
         private val SLOW_DIDS = listOf(
-            HondaLiveDecoder.TRANSMISSION_TEMP, HondaLiveDecoder.AIR_CONDITIONING, HondaLiveDecoder.AC_PRESSURE,
+            // El A/C va dos veces: su trama se pierde más que las otras.
+            HondaLiveDecoder.TRANSMISSION_TEMP, HondaLiveDecoder.AIR_CONDITIONING,
+            HondaLiveDecoder.AC_PRESSURE, HondaLiveDecoder.AIR_CONDITIONING,
         )
     }
 }
 
 /** Códigos guardados en el módulo de bolsas de aire (dirección 53). Sólo lectura. */
 object HondaAirbag {
-    const val HEADER = "DA53F1"
+    const val HEADER = "18DA53F1"
     const val RECEIVE_FILTER = "18DAF153"
     const val READ_CODES = "1902FF"
 

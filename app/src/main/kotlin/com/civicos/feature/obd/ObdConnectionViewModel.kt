@@ -8,19 +8,20 @@ import com.civicos.core.datastore.UserPreferencesRepository
 import com.civicos.data.VehicleRepository
 import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
 import com.civicos.vehicle.bluetooth.BluetoothDeviceScanner
+import com.civicos.vehicle.obd.HondaLinkStatus
 import com.civicos.vehicle.obd.ObdLogEntry
 import com.civicos.vehicle.obd.WifiTcpTransport
 import com.civicos.vehicle.usb.UsbObdDevice
 import com.civicos.vehicle.usb.UsbObdDevices
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class ObdConnectionViewModel @Inject constructor(
@@ -66,6 +67,7 @@ class ObdConnectionViewModel @Inject constructor(
 
     val log: StateFlow<List<ObdLogEntry>> = repository.obdLog.entries
     val supportedPids: StateFlow<Set<Int>> = repository.supportedPids
+    val honda: StateFlow<HondaLinkStatus> = repository.hondaLink
 
     private val _bonded = MutableStateFlow<List<BluetoothDeviceInfo>>(emptyList())
     val bonded: StateFlow<List<BluetoothDeviceInfo>> = _bonded.asStateFlow()

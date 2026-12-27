@@ -13,22 +13,25 @@ import com.civicos.core.datastore.UserPreferencesRepository
 import com.civicos.core.model.ClearCodesConfirmation
 import com.civicos.core.model.ClearCodesResult
 import com.civicos.core.model.ConnectionState
-import com.civicos.core.model.FreezeFrameResult
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DtcReadResult
+import com.civicos.core.model.FreezeFrameResult
 import com.civicos.core.model.VehicleDataSource
 import com.civicos.core.model.VehicleSnapshot
 import com.civicos.core.model.VehicleWarning
 import com.civicos.core.model.WarningEvaluator
 import com.civicos.vehicle.bluetooth.BluetoothClassicTransport
-import com.civicos.vehicle.usb.UsbObdDevices
-import com.civicos.vehicle.usb.UsbSerialTransport
+import com.civicos.vehicle.obd.HondaLinkStatus
 import com.civicos.vehicle.obd.ObdCommunicationLog
 import com.civicos.vehicle.obd.ObdPollingConfig
 import com.civicos.vehicle.obd.ObdVehicleDataSource
 import com.civicos.vehicle.obd.WifiTcpTransport
 import com.civicos.vehicle.simulator.SimulatedVehicleDataSource
+import com.civicos.vehicle.usb.UsbObdDevices
+import com.civicos.vehicle.usb.UsbSerialTransport
 import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,8 +47,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Estadísticas de voltaje de la sesión actual. */
 data class BatterySessionStats(
@@ -101,6 +102,11 @@ class VehicleRepository @Inject constructor(
     val supportedPids: StateFlow<Set<Int>> = _activeSource
         .flatMapLatest { (it as? ObdVehicleDataSource)?.supportedPids ?: flowOf(emptySet()) }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
+
+    /** Cómo contestan los datos Honda (sólo aplica al adaptador real). */
+    val hondaLink: StateFlow<HondaLinkStatus> = _activeSource
+        .flatMapLatest { (it as? ObdVehicleDataSource)?.hondaLink ?: flowOf(HondaLinkStatus()) }
+        .stateIn(scope, SharingStarted.Eagerly, HondaLinkStatus())
 
     /** Fuente OBD2 real activa, o null con el simulador. */
     val obdSource: StateFlow<ObdVehicleDataSource?> = _activeSource

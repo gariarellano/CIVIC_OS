@@ -77,6 +77,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
     val discovered by viewModel.discovered.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val log by viewModel.log.collectAsStateWithLifecycle()
+    val honda by viewModel.honda.collectAsStateWithLifecycle()
     val supportedPids by viewModel.supportedPids.collectAsStateWithLifecycle()
     var hasPermissions by remember { mutableStateOf(BluetoothPermissions.hasAll(context)) }
     var btEnabled by remember { mutableStateOf(viewModel.bluetoothEnabled) }
@@ -229,6 +230,21 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
                         newDevices.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress, technical) { viewModel.selectAdapter(it) } }
                     }
                 }
+            }
+        }
+
+        if (technical) CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Datos Honda")
+            Text(
+                "Contestó ${honda.answered} de ${honda.asked} consultas. Conexión perdida: ${honda.drops}" + (honda.lastDrop?.let { " ($it)" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium, color = colors.text,
+            )
+            honda.last.toSortedMap().forEach { (command, e) ->
+                Text(
+                    "$command  ${e.header}  ${e.durationMs} ms  ${if (e.understood) "bien" else "no sirvió"}\n" + e.raw.joinToString("\n"),
+                    color = if (e.understood) colors.secondaryText else colors.danger,
+                    fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
 

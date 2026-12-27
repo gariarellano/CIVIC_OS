@@ -141,7 +141,11 @@ class UsbSerialTransport(
         /** 38400 es la de casi todos los ELM327 USB; los demás son variantes comunes. */
         val BAUD_RATES = listOf(38_400, 115_200, 9_600, 230_400, 500_000)
         private const val BUFFER_SIZE = 512
-        private const val READ_TIMEOUT_MS = 40
+        /**
+         * Regresa en cuanto llega algo; sólo espera completo si no hay nada. Con esperas cortas Android
+         * puede perder bytes que llegan justo cuando se vence, y los bloques Honda tardan en llegar.
+         */
+        private const val READ_TIMEOUT_MS = 200
         private const val DRAIN_TIMEOUT_MS = 30
         private const val WRITE_TIMEOUT_MS = 1_000
         private const val PROBE_WAIT_MS = 1_500L

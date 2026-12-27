@@ -175,7 +175,7 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 148.dp).fillMaxWidth(0.43f),
+                Modifier.align(Alignment.BottomEnd).padding(end = 160.dp).fillMaxWidth(0.39f),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 LightRoad(speedKmh = s.speedKmh.takeIf { !state.isStale }, modifier = Modifier.fillMaxWidth().aspectRatio(CAR_RATIO))
@@ -187,7 +187,7 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 106.dp, bottom = 4.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).padding(start = 122.dp, bottom = 4.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     val speed = UnitFormatter.speed(s.speedKmh, units.speed)
                     Text(

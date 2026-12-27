@@ -109,14 +109,21 @@ class HondaLiveDataTest {
     }
 
     @Test
-    fun `identifiers that never answer stop being asked`() {
-        val poller = HondaLivePoller { 0L }
-        assertEquals(listOf(0x2221, 0x2201), poller.nextDids())
+    fun `identifiers that keep failing rest and are asked again`() {
+        var now = 0L
+        val poller = HondaLivePoller { now }
+        assertEquals(listOf(0x2221, 0x2201, 0x2221, 0x2610, 0x2221, 0x2613, 0x2221, 0x2610), List(8) { poller.nextDid() })
         repeat(5) { poller.onResponse(0x2201, Elm327Response.NoData, stopped = true) }
-        repeat(4) { assertFalse(0x2201 in poller.nextDids()) }
+        assertFalse(0x2201 in List(8) { poller.nextDid() })
+        listOf(0x2221, 0x2610, 0x2613).forEach { did -> repeat(5) { poller.onResponse(did, Elm327Response.NoData, stopped = true) } }
+        assertNull(poller.nextDid())
+        now = 30_000
+        assertEquals(setOf(0x2221, 0x2201, 0x2610, 0x2613), List(8) { poller.nextDid() }.toSet())
+        // Una respuesta buena borra la cuenta de fallas.
+        repeat(4) { poller.onResponse(0x2221, Elm327Response.NoData, stopped = true) }
         poller.onResponse(0x2221, Elm327Response.Data(frames(0x2221, emptyMap())), stopped = true)
-        repeat(9) { poller.onResponse(0x2221, Elm327Response.NoData, stopped = true) }
-        assertTrue(0x2221 in poller.nextDids())
+        repeat(4) { poller.onResponse(0x2221, Elm327Response.NoData, stopped = true) }
+        assertTrue(0x2221 in List(2) { poller.nextDid() })
     }
 
     @Test
@@ -146,7 +153,7 @@ class HondaLiveDataTest {
 
     @Test
     fun `policy only opens the airbag module for reading its codes`() {
-        listOf("1902FF", "ATSHDA53F1", "ATCRA18DAF153").forEach { assertTrue(it, ReadOnlyCommandPolicy.isAllowed(it)) }
+        listOf("1902FF", "ATSHDA53F1", "ATSH18DA53F1", "ATCRA18DAF153").forEach { assertTrue(it, ReadOnlyCommandPolicy.isAllowed(it)) }
         listOf("19", "1901FF", "1902", "1902FF00", "14FFFFFF", "1001", "3101", "ATFCSH18DA53F1", "ATSHDA54F1").forEach {
             assertFalse(it, ReadOnlyCommandPolicy.isAllowed(it))
         }
@@ -157,8 +164,8 @@ class HondaLiveDataTest {
     private fun civic29(extra: Map<String, String> = emptyMap()) = mapOf(
         "ATZ" to "ELM327 v2.1", "ATE0" to "OK", "ATL0" to "OK", "ATS0" to "OK", "ATH0" to "OK", "ATH1" to "OK",
         "ATAT1" to "OK", "ATSP0" to "OK", "ATDPN" to "A7", "0100" to "410000180000", "010C" to "410C0BB8", "010D" to "410D00",
-        "ATRV" to "12.5V", "ATSHDA0EF1" to "OK", "ATCRA18DAF10E" to "OK", "ATCRA" to "OK", "ATSHDB33F1" to "OK",
-        "ATSHDA53F1" to "OK", "ATCRA18DAF153" to "OK", "1902FF" to "18DAF153075902FF80021308",
+        "ATRV" to "12.5V", "ATSP7" to "OK", "ATSH18DA0EF1" to "OK", "ATSHDA0EF1" to "OK", "ATCRA18DAF10E" to "OK", "ATCRA" to "OK", "ATSHDB33F1" to "OK",
+        "ATSH18DA53F1" to "OK", "ATCRA18DAF153" to "OK", "1902FF" to "18DAF153075902FF80021308",
         "03" to "4300", "07" to "4700", "0A" to "4A00",
         hex(0x2221) to frames(0x2221, mapOf(13 to 0x80, 25 to 0x40)).joinToString("\r"),
         hex(0x2201) to frames(0x2201, mapOf(26 to 94)).joinToString("\r"),
@@ -191,6 +198,51 @@ class HondaLiveDataTest {
         val after = transport.sent.drop(transport.sent.indexOf("1902FF") + 1).take(3)
         assertEquals(listOf("ATH0", "ATCRA", "ATSHDB33F1"), after)
         source.stop()
+    }
+
+    private fun liveGear(extra: Map<String, String>): Pair<GearPosition?, List<String>> {
+        var gear: GearPosition? = null
+        val transport = FakeElm327Transport(civic29(extra))
+        runTest {
+            val source = ObdVehicleDataSource(
+                { transport }, backgroundScope, ObdPollingConfig(fastIntervalMs = 100, autoReconnect = false), clock = { testScheduler.currentTime },
+            )
+            source.start()
+            advanceTimeBy(12_000)
+            runCurrent()
+            gear = source.snapshot.value.gear
+            source.stop()
+        }
+        return gear to transport.sent
+    }
+
+    @Test
+    fun `good frames are used even if the adapter ends with a warning`() {
+        val lever = frames(0x2221, mapOf(13 to 0x80, 25 to 0x40)).joinToString("\r")
+        listOf("BUFFER FULL", "NO DATA", "<DATA ERROR", "?", "STOPPED").forEach { end ->
+            assertEquals(end, GearPosition.PARK, liveGear(mapOf(hex(0x2221) to "$lever\r$end")).first)
+        }
+        // Una trama marcada como dañada no se usa.
+        val f = frames(0x2221, mapOf(13 to 0x80))
+        val damaged = Elm327ResponseParser.parse((f.take(2) + (f[2] + " <DATA ERROR") + f.drop(3)).joinToString("\r"), hex(0x2221))
+        assertNull(HondaLiveDecoder.lever(HondaLiveDecoder.message(damaged, 0x2221)!!))
+    }
+
+    @Test
+    fun `an adapter that only knows one header form still works`() {
+        assertEquals(GearPosition.PARK, liveGear(mapOf("ATSHDA0EF1" to "?")).first)
+        assertEquals(GearPosition.PARK, liveGear(mapOf("ATSH18DA0EF1" to "?")).first)
+        val (gear, sent) = liveGear(mapOf("ATSHDB33F1" to "?", "ATSH18DB33F1" to "OK"))
+        assertEquals(GearPosition.PARK, gear)
+        assertTrue("ATSH18DB33F1" in sent)
+    }
+
+    @Test
+    fun `the protocol found automatically stays fixed`() {
+        assertTrue("ATSP7" in liveGear(emptyMap()).second)
+        val (gear, sent) = liveGear(mapOf("ATSP7" to "?"))
+        assertEquals(GearPosition.PARK, gear)
+        assertEquals(2, sent.count { it == "ATSP0" })
     }
 
     @Test

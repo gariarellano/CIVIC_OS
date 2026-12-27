@@ -31,15 +31,30 @@ data class ObdPollingConfig(
     val fastIntervalMs: Long = 250L,
     /** Cada cuántos ciclos rápidos se consultan los PIDs lentos (temperaturas, combustible...). */
     val slowEveryNCycles: Int = 8,
-    /** Cada cuántos ciclos se leen los datos Honda (palanca, freno, A/C, transmisión). 0 = nunca. */
-    val hondaEveryNCyclesStopped: Int = 3,
-    /** En movimiento se espacian para no frenar las RPM, de las que depende el modo Sport. */
-    val hondaEveryNCyclesMoving: Int = 8,
+    /**
+     * Descanso entre datos Honda (palanca, freno, A/C, transmisión), en veces lo que tardó el último:
+     * así un escáner lento no deja sin turno a las RPM y la velocidad. En movimiento pesan más.
+     */
+    val hondaRestStopped: Int = 1,
+    val hondaRestMoving: Int = 2,
+    val hondaMinRestMs: Long = 500L,
     /** Cada cuántos ciclos se lee el contador de km (cambia de km en km, no urge). */
     val distanceEveryNCycles: Int = 80,
     val autoReconnect: Boolean = true,
     val maxConsecutiveFailures: Int = 3,
     val maxReconnectDelayMs: Long = 30_000L,
+)
+
+/** Última respuesta a una consulta Honda, tal como llegó. */
+data class HondaExchange(val header: String, val durationMs: Long, val understood: Boolean, val raw: List<String>)
+
+data class HondaLinkStatus(
+    val asked: Int = 0,
+    val answered: Int = 0,
+    val last: Map<String, HondaExchange> = emptyMap(),
+    /** Veces que se perdió la conexión desde que se abrió la app, y por qué la última. */
+    val drops: Int = 0,
+    val lastDrop: String? = null,
 )
 
 /**
@@ -64,6 +79,10 @@ class ObdVehicleDataSource(
 
     private val _supportedPids = MutableStateFlow<Set<Int>>(emptySet())
     val supportedPids: StateFlow<Set<Int>> = _supportedPids.asStateFlow()
+
+    private val _hondaLink = MutableStateFlow(HondaLinkStatus())
+    /** Cómo han contestado los datos Honda, para el Modo técnico. */
+    val hondaLink: StateFlow<HondaLinkStatus> = _hondaLink.asStateFlow()
 
     /** Pausa el sondeo normal (prueba de velocidad del adaptador). */
     @Volatile var pollingPaused: Boolean = false
@@ -129,6 +148,7 @@ class ObdVehicleDataSource(
             } catch (e: Exception) {
                 log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, e.message ?: e.toString()))
                 _connectionState.value = ConnectionState.Failed(e.message ?: "Error de comunicación")
+                _hondaLink.update { it.copy(drops = it.drops + 1, lastDrop = e.message ?: "Error de comunicación") }
             }
             conn.close()
             connection = null
@@ -151,7 +171,7 @@ class ObdVehicleDataSource(
         var consecutiveFailures = 0
         var emptyCycles = 0
         val honda = if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) HondaLivePoller(clock) else null
-        var cyclesSinceHonda = Int.MAX_VALUE / 2
+        var nextHondaMs = 0L
         val supported = _supportedPids.value
         while (true) {
             if (pollingPaused) {
@@ -162,10 +182,9 @@ class ObdVehicleDataSource(
                 addAll(fastPids.filter { it.pidNumber in supported })
                 if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
             }
-            var noDataThisCycle = 0
+            var decodedThisCycle = 0
             for (pid in pids) {
                 val response = conn.execute(pid.command)
-                if (response is Elm327Response.NoData) noDataThisCycle++
                 if (response is Elm327Response.Timeout || response is Elm327Response.Error) {
                     consecutiveFailures++
                     if (consecutiveFailures >= config.maxConsecutiveFailures) {
@@ -174,12 +193,15 @@ class ObdVehicleDataSource(
                     continue
                 }
                 consecutiveFailures = 0
-                Elm327ResponseParser.decodePid(response, pid)?.let { applyValue(pid, it) }
+                Elm327ResponseParser.decodePid(response, pid)?.let {
+                    applyValue(pid, it)
+                    decodedThisCycle++
+                }
             }
-            // Si nada contestó en toda la vuelta, el encabezado pudo quedar mal: se regresa al normal.
-            if (pids.isNotEmpty() && noDataThisCycle == pids.size) {
+            // Si nada útil llegó en toda la vuelta, el encabezado pudo quedar mal: se regresa al normal.
+            if (pids.isNotEmpty() && decodedThisCycle == 0) {
                 emptyCycles++
-                if (emptyCycles >= 3) {
+                if (emptyCycles >= 2) {
                     conn.restoreDefaultHeader()
                     emptyCycles = 0
                 }
@@ -190,11 +212,12 @@ class ObdVehicleDataSource(
             if (cycle % config.distanceEveryNCycles == 0) pollDistance(conn, supported)
             if (honda != null) {
                 val stopped = isStopped()
-                val every = if (stopped) config.hondaEveryNCyclesStopped else config.hondaEveryNCyclesMoving
-                cyclesSinceHonda++
-                if (every > 0 && cyclesSinceHonda >= every) {
-                    cyclesSinceHonda = 0
+                // Con el sondeo normal atrasado primero se pone al corriente lo principal.
+                if (clock() >= nextHondaMs && decodedThisCycle > 0) {
+                    val started = clock()
                     pollHonda(conn, honda, stopped)
+                    val rest = (clock() - started) * if (stopped) config.hondaRestStopped else config.hondaRestMoving
+                    nextHondaMs = clock() + maxOf(rest, config.hondaMinRestMs)
                 }
                 _snapshot.update { honda.applyTo(it, isStopped()) }
             }
@@ -208,12 +231,25 @@ class ObdVehicleDataSource(
 
     /** Que un dato Honda no conteste no cuenta como pérdida del adaptador. */
     private suspend fun pollHonda(conn: Elm327Connection, honda: HondaLivePoller, stopped: Boolean) {
-        val dids = honda.nextDids()
-        if (dids.isEmpty()) return
-        val route = EcuRoute.PCM_29
-        val commands = dids.map { "22" + it.toString(16).uppercase().padStart(4, '0') }
-        val responses = conn.executeDirect(route.header, route.receiveFilter!!, commands, HONDA_TIMEOUT_MS)
-        dids.zip(responses).forEach { (did, response) -> honda.onResponse(did, response, stopped) }
+        val did = honda.nextDid() ?: return
+        val header = honda.header
+        val started = clock()
+        val command = "22" + did.toString(16).uppercase().padStart(4, '0')
+        val response = conn.executeDirect(header, EcuRoute.PCM_29.receiveFilter!!, listOf(command), HONDA_TIMEOUT_MS).single()
+        honda.onResponse(did, response, stopped)
+        val raw = when (response) {
+            is Elm327Response.Data -> response.lines
+            Elm327Response.NoData -> listOf("NO DATA")
+            is Elm327Response.Error -> listOf(response.raw)
+            is Elm327Response.Timeout -> listOf("Sin respuesta en ${response.timeoutMs} ms")
+        }
+        val ok = HondaLiveDecoder.message(response, did) != null
+        _hondaLink.update {
+            it.copy(
+                asked = it.asked + 1, answered = it.answered + if (ok) 1 else 0,
+                last = it.last + (command to HondaExchange("ATSH$header", clock() - started, ok, raw)),
+            )
+        }
     }
 
     /**
@@ -453,6 +489,7 @@ class ObdVehicleDataSource(
 
     companion object {
         const val ENHANCED_TIMEOUT_MS = 2_000L
-        private const val HONDA_TIMEOUT_MS = 1_000L
+        /** El escáner del auto tarda cerca de 1 s por bloque; cortarlo antes daba siempre N/D. */
+        private const val HONDA_TIMEOUT_MS = 2_200L
     }
 }

@@ -25,7 +25,7 @@ object ReadOnlyCommandPolicy {
         Regex("^ATSH(7DF|7E[0-7])$"),
         // CAN 29 bits Honda: prioridad 18, encabezado DA [ECU] F1 y filtro de respuesta 18 DA F1 [ECU].
         // Sólo motor (0E), transmisión (1D) y bolsas de aire (53, únicamente para leer códigos). ATCRA sin argumento quita el filtro.
-        Regex("^ATCP18$"), Regex("^ATSH(DA0EF1|DA1DF1|DA53F1|DB33F1)$"), Regex("^ATCRA(18DAF10E|18DAF11D|18DAF153)?$"),
+        Regex("^ATCP18$"), Regex("^ATSH(18)?(DA0EF1|DA1DF1|DA53F1|DB33F1)$"), Regex("^ATCRA(18DAF10E|18DAF11D|18DAF153)?$"),
         // Control de flujo ISO-TP del propio adaptador (sólo cómo recibe respuestas largas).
         Regex("^ATFCSH18(DA0EF1|DA1DF1)$"), Regex("^ATFCSD300014$"), Regex("^ATFCSM[01]$"),
     )

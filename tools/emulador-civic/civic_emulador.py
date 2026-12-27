@@ -425,6 +425,7 @@ class Elm327:
         self.lossy = lossy
         self.bus_bits = bus_bits
         self.latency_ms = latency_ms
+        self.honda_ms = 0
         self.verbose = verbose
         self.reset()
 
@@ -482,7 +483,9 @@ class Elm327:
         if cmd.startswith("AT"):
             body = self.at(cmd[2:])
         elif cmd and all(c in "0123456789ABCDEF" for c in cmd):
-            if self.latency_ms:
+            if cmd.startswith("22") and self.honda_ms:
+                time.sleep(max(0.0, random.gauss(self.honda_ms, self.honda_ms * 0.1)) / 1000.0)
+            elif self.latency_ms:
                 time.sleep(max(0.0, random.gauss(self.latency_ms, self.latency_ms * 0.2)) / 1000.0)
             body = self.obd(cmd)
         else:
@@ -721,6 +724,7 @@ class Handler(socketserver.BaseRequestHandler):
     def handle(self):
         server = self.server
         elm = Elm327(server.car, server.bus_bits, server.latency_ms, server.verbose, server.lossy)
+        elm.honda_ms = server.honda_ms
         peer = "%s:%d" % self.client_address
         print("[+] Conectado: %s" % peer)
         self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -835,6 +839,7 @@ def main(argv=None):
     p.add_argument("--falla", action="append", default=[], help="Código de falla activo, p. ej. P0420 (se puede repetir)")
     p.add_argument("--bus", type=int, choices=[11, 29], default=29, help="Bits del CAN del auto (tu Civic: 29)")
     p.add_argument("--latencia", type=int, default=35, help="Milisegundos que tarda el auto en contestar cada PID")
+    p.add_argument("--latencia-honda", type=int, default=900, help="Milisegundos por bloque Honda largo (el escáner real: 800 o más)")
     p.add_argument("--temp-ambiente", type=float, default=24.0, help="Temperatura inicial del motor y del aire (°C)")
     p.add_argument("--barometrica", type=int, default=101, help="Presión barométrica en kPa (CDMX ronda 78)")
     p.add_argument("--detalle", action="store_true", help="Imprime cada comando y su respuesta")
@@ -860,6 +865,7 @@ def main(argv=None):
     server.bus_bits = args.bus
     server.latency_ms = args.latencia
     server.verbose = args.detalle
+    server.honda_ms = args.latencia_honda
     server.stats_count = 0
     server.lossy = not args.sin_perdidas
     car.lever = args.palanca

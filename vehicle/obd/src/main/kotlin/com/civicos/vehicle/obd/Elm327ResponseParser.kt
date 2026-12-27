@@ -13,6 +13,8 @@ object Elm327ResponseParser {
     private val noiseLinePrefixes = listOf("SEARCHING", "BUS INIT")
     private val hexLine = Regex("^[0-9A-F]+$")
     private val frameIndexPrefix = Regex("^([0-9A-F]):")
+    /** Trama CAN de 29 bits con encabezado (ATH1). */
+    private val headerFrame = Regex("^18 ?DA ?F1( ?[0-9A-F]{2}){2,9}$")
     private val voltagePattern = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*V")
 
     /**
@@ -22,6 +24,9 @@ object Elm327ResponseParser {
     fun parse(raw: String, command: String): Elm327Response {
         val lines = cleanLines(raw, command)
         if (lines.isEmpty()) return Elm327Response.NoData
+        // El clon puede entregar tramas buenas y terminar con un aviso ("BUFFER FULL", "NO DATA"...). Lo que
+        // llegó sirve: cada trama trae su número y quien la lee sabe cuáles faltan.
+        if (lines.any(headerFrame::matches)) return Elm327Response.Data(lines)
         val joined = lines.joinToString(" ")
         if (lines.any { it.replace(" ", "") == "NODATA" }) return Elm327Response.NoData
         detectError(lines)?.let { return Elm327Response.Error(it, joined) }

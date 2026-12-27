@@ -5,6 +5,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Sesión de comandos con un ELM327.
@@ -22,6 +23,9 @@ class Elm327Connection(
 ) {
     private val queue = Mutex()
     private val readBuffer = ByteArray(512)
+
+    /** Se mandó algo y todavía no llega su '>': el escáner puede seguir ocupado. */
+    private var awaitingPrompt = false
 
     var protocol: Elm327Protocol? = null
         private set
@@ -44,9 +48,23 @@ class Elm327Connection(
 
     /** Regresa el encabezado y el filtro a los normales del bus. */
     suspend fun restoreDefaultHeader(): Elm327Response = queue.withLock {
-        executeLocked("ATH0", DEFAULT_TIMEOUT_MS)
-        executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
-        executeLocked(defaultHeaderCommand, DEFAULT_TIMEOUT_MS)
+        restoreLocked(listOf("ATH0", "ATCRA"))
+        restoreLocked(listOf(defaultHeaderCommand))
+        Elm327Response.Data(listOf("OK"))
+    }
+
+    /** Si uno de estos se pierde, el sondeo normal queda sordo: se repite una vez. */
+    private suspend fun restoreLocked(commands: List<String>) {
+        for (c in commands) {
+            val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
+            val rejected = (r as? Elm327Response.Error)?.type == Elm327ErrorType.UNKNOWN_COMMAND
+            when {
+                r is Elm327Response.Data -> Unit
+                !rejected -> executeLocked(c, DEFAULT_TIMEOUT_MS)
+                // Un clon que sólo entiende el encabezado completo, de 8 dígitos.
+                c == "ATSH$FUNCTIONAL_HEADER_29" -> executeLocked("ATSH18$FUNCTIONAL_HEADER_29", DEFAULT_TIMEOUT_MS)
+            }
+        }
     }
 
     suspend fun execute(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Elm327Response {
@@ -76,7 +94,7 @@ class Elm327Connection(
             try {
                 executeLocked(normalized, timeoutMs)
             } finally {
-                executeLocked(defaultHeaderCommand, DEFAULT_TIMEOUT_MS)
+                restoreLocked(listOf(defaultHeaderCommand))
             }
         }
     }
@@ -107,7 +125,7 @@ class Elm327Connection(
                 for (c in optional) executeLocked(c, DEFAULT_TIMEOUT_MS)
                 executeLocked(normalized, timeoutMs)
             } finally {
-                for (c in restore) executeLocked(c, DEFAULT_TIMEOUT_MS)
+                restoreLocked(restore)
             }
         }
     }
@@ -136,7 +154,7 @@ class Elm327Connection(
                 }
                 commands.map { executeLocked(it, timeoutMs) }
             } finally {
-                for (c in restore) executeLocked(c, DEFAULT_TIMEOUT_MS)
+                restoreLocked(restore)
             }
         }
     }
@@ -153,12 +171,15 @@ class Elm327Connection(
     }
 
     private suspend fun executeLocked(normalized: String, timeoutMs: Long): Elm327Response {
+        if (awaitingPrompt) resync()
         val started = clock()
         log.add(ObdLogEntry(started, ObdLogEntry.Direction.TX, normalized))
         return try {
             transport.clearInput()
+            awaitingPrompt = true
             transport.write("$normalized\r".toByteArray(Charsets.US_ASCII))
             val raw = withTimeout(timeoutMs) { readUntilPrompt() }
+            awaitingPrompt = false
             val elapsed = clock() - started
             log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.RX, raw.trim().replace("\r", " | "), elapsed))
             Elm327ResponseParser.parse(raw, normalized)
@@ -166,6 +187,17 @@ class Elm327Connection(
             log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.ERROR, "Tiempo de espera agotado ($timeoutMs ms) para $normalized"))
             Elm327Response.Timeout(normalized, timeoutMs)
         }
+    }
+
+    /**
+     * El comando anterior no terminó a tiempo. Mandar otro encima lo perdería o le mezclaría la
+     * respuesta. Un espacio hace que el ELM327 suelte lo que hacía; si ya estaba libre, lo ignora.
+     */
+    private suspend fun resync() {
+        transport.write(" ".toByteArray(Charsets.US_ASCII))
+        val recovered = withTimeoutOrNull(RESYNC_TIMEOUT_MS) { readUntilPrompt() } != null
+        awaitingPrompt = false
+        log.add(ObdLogEntry(clock(), ObdLogEntry.Direction.INFO, if (recovered) "Escáner libre otra vez" else "El escáner sigue sin contestar"))
     }
 
     private suspend fun readUntilPrompt(): String {
@@ -227,10 +259,22 @@ class Elm327Connection(
         }
 
         onStep("Consultando protocolo (ATDPN)")
-        val dpn = execute("ATDPN") as? Elm327Response.Data
-        protocol = dpn?.lines?.firstOrNull()?.let { Elm327Protocol.fromDpn(it) }
+        var dpn = readProtocolNumber()
+        if (dpn == null) dpn = readProtocolNumber()
+        protocol = dpn?.let { Elm327Protocol.fromDpn(it) }
+        if (protocol == Elm327Protocol.ISO_15765_4_CAN_29_500 && dpn!!.startsWith("A")) {
+            // Ya encontrado, se deja fijo: en automático, un dato sin respuesta puede hacer que el
+            // escáner vuelva a buscar por todos los protocolos y deje de contestar varios segundos.
+            onStep("Fijando el protocolo")
+            if (execute("ATSP7") !is Elm327Response.Data || execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS) !is Elm327Response.Data) {
+                execute("ATSP0")
+                execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS)
+            }
+        }
         return protocol
     }
+
+    private suspend fun readProtocolNumber(): String? = (execute("ATDPN") as? Elm327Response.Data)?.lines?.firstOrNull()
 
     /** Consulta 0100, 0120... hasta 01C0 encadenadas y devuelve los PIDs soportados por el vehículo. */
     suspend fun detectSupportedPids(): Set<Int> {
@@ -253,6 +297,7 @@ class Elm327Connection(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 1_500L
+        private const val RESYNC_TIMEOUT_MS = 800L
         const val RESET_TIMEOUT_MS = 4_000L
         const val PROTOCOL_SEARCH_TIMEOUT_MS = 12_000L
         const val FUNCTIONAL_HEADER = "7DF"

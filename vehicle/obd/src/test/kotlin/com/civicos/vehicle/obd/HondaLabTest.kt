@@ -72,7 +72,7 @@ class HondaLabTest {
             EcuRoute.TCM_29.optionalSetupCommands + listOf("ATCRA", "ATFCSM0", "ATST32", "ATH0")).forEach {
             assertTrue("$it debería permitirse", ReadOnlyCommandPolicy.isAllowed(it))
         }
-        listOf("ATSHDA28F1", "ATSH18DA0EF1", "ATCP10", "ATCRA18DAF128", "ATSHDB33F2").forEach {
+        listOf("ATSHDA28F1", "ATSH18DA28F1", "ATSH10DA0EF1", "ATCP10", "ATCRA18DAF128", "ATSHDB33F2").forEach {
             assertFalse("$it debería bloquearse", ReadOnlyCommandPolicy.isAllowed(it))
         }
     }

@@ -4,7 +4,7 @@
 
 **Smart Vehicle System para Honda Civic 2013** · infoentretenimiento, diagnóstico y Modo Sport
 
-![versión](https://img.shields.io/badge/versión-0.13.0-E3202E)
+![versión](https://img.shields.io/badge/versión-0.13.1-E3202E)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
