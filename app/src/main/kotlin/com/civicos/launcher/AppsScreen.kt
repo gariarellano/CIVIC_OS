@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.glassPanel
 
 /** Atajo a una pantalla interna de Civic OS dentro del cajón de apps. */
 data class InternalTile(val label: String, val icon: ImageVector, val onClick: () -> Unit)
@@ -92,7 +93,7 @@ fun AppsScreen(
 private fun Tile(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val colors = CivicTheme.colors
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.card).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        Modifier.fillMaxWidth().glassPanel(colors).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         icon()

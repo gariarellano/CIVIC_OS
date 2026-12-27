@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material3.Icon
@@ -29,16 +27,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.DarkCivicColors
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.figureStyle
+import com.civicos.core.designsystem.glassPanel
 import com.civicos.core.designsystem.rememberBlink
 import com.civicos.core.model.WarningEvaluator
 import kotlin.math.PI
@@ -69,7 +72,7 @@ fun FuelTank(
     val liters = levelPercent?.let { it / 100.0 * tankLiters }
     val missing = liters?.let { (tankLiters - it).coerceAtLeast(0.0) }
     val pulse = rememberBlink(low, periodMs = 900)
-    // Tonos profundos: el texto blanco se lee dentro y fuera del líquido.
+    // Se oscurece hacia el fondo: da volumen y el texto blanco se lee dentro y fuera del líquido.
     val liquid = when {
         low -> Color(0xFFD7332B)
         warn -> Color(0xFFB36A00)
@@ -77,7 +80,7 @@ fun FuelTank(
     }
     // De día el tanque sigue oscuro: así el texto blanco contrasta dentro y fuera del líquido.
     val onTank = Color.White
-    val empty = if (colors.isDark) colors.card else Color(0xFF17314E)
+    val empty = if (colors.isDark) colors else DarkCivicColors
 
     val rise = remember { Animatable(if (fillUp && animate) 0f else 1f) }
     LaunchedEffect(levelPercent != null) {
@@ -97,7 +100,7 @@ fun FuelTank(
         }
     }
 
-    Box(modifier.clip(TankShape).background(empty).clickable(onClick = onClick)) {
+    Box(modifier.glassPanel(empty, neon = true).clickable(onClick = onClick)) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
@@ -114,8 +117,18 @@ fun FuelTank(
                     lineTo(w, h)
                     close()
                 }
+                val body = Brush.verticalGradient(
+                    listOf(liquid, lerp(liquid, Color.Black, 0.62f)), startY = surface, endY = h.coerceAtLeast(surface + 1f),
+                )
                 drawPath(wave(-0.3f, 1.1f, 1.3f), liquid.copy(alpha = 0.45f))
-                drawPath(wave(0.4f, 0.85f, 0f), liquid.copy(alpha = if (low) 0.65f + 0.35f * pulse else 1f))
+                val front = wave(0.4f, 0.85f, 0f)
+                drawPath(front, body, alpha = if (low) 0.65f + 0.35f * pulse else 1f)
+                // Filo brillante en la superficie; los lados y el fondo quedan fuera del panel.
+                clipRect(bottom = surface + amplitude + 2.dp.toPx()) {
+                    val shine = lerp(liquid, Color.White, 0.55f)
+                    drawPath(front, shine.copy(alpha = 0.25f), style = Stroke(9.dp.toPx()))
+                    drawPath(front, shine, style = Stroke(2.dp.toPx()))
+                }
             }
             // Cuartos de tanque en la orilla derecha.
             for (quarter in 1..3) {
@@ -152,4 +165,3 @@ fun FuelTank(
     }
 }
 
-private val TankShape = RoundedCornerShape(topStart = 40.dp, topEnd = 40.dp, bottomStart = 16.dp, bottomEnd = 16.dp)

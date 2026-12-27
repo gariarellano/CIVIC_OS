@@ -3,7 +3,6 @@ package com.civicos.feature.splash
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.CockpitBackground
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.SweepArch
 import com.civicos.core.designsystem.figureStyle
@@ -36,7 +36,8 @@ fun SplashScreen(onFinished: () -> Unit) {
         delay(350)
         onFinished()
     }
-    Box(Modifier.fillMaxSize().background(colors.background), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CockpitBackground(vivid = true, Modifier.fillMaxSize())
         Box(Modifier.width(900.dp).height(360.dp)) {
             // La lectura ya viene animada: el arco sólo la dibuja.
             CompositionLocalProvider(LocalAnimationsEnabled provides false) {

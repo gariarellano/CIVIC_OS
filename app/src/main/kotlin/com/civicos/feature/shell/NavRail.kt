@@ -18,7 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,7 +33,7 @@ val NavRailWidth = 104.dp
 @Composable
 fun NavRail(selected: RailDestination, onSelect: (RailDestination) -> Unit, modifier: Modifier = Modifier) {
     Column(
-        modifier.width(NavRailWidth).fillMaxHeight().background(CivicTheme.colors.surface).padding(vertical = 10.dp),
+        modifier.width(NavRailWidth).fillMaxHeight().background(CivicTheme.colors.surface.copy(alpha = 0.62f)).padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         RailDestination.entries.filter { it != RailDestination.SETTINGS }.forEach { d ->
@@ -42,19 +44,23 @@ fun NavRail(selected: RailDestination, onSelect: (RailDestination) -> Unit, modi
     }
 }
 
-/** La sección abierta se pega al contenido: su fondo es el mismo de la pantalla. */
+/** La sección abierta se enciende desde la orilla, con un filo de luz. */
 @Composable
 private fun RailItem(d: RailDestination, isSelected: Boolean, onSelect: (RailDestination) -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
-    val tint = if (isSelected) colors.primary else colors.secondaryText
+    val tint = if (isSelected) colors.text else colors.secondaryText
     Column(
         modifier
             .fillMaxWidth()
-            .padding(start = 10.dp)
-            .clip(RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp))
-            .background(if (isSelected) colors.background else Color.Transparent)
+            .padding(end = 6.dp, top = 2.dp, bottom = 2.dp)
+            .clip(RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp))
+            .drawBehind {
+                if (!isSelected) return@drawBehind
+                drawRect(Brush.horizontalGradient(listOf(colors.glow.copy(alpha = 0.55f), colors.glow.copy(alpha = 0.08f))))
+                drawRect(colors.primary, size = Size(5.dp.toPx(), size.height))
+            }
             .clickable { onSelect(d) }
-            .padding(end = 10.dp),
+            .padding(start = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

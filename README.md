@@ -10,7 +10,7 @@
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
 ![OBD2](https://img.shields.io/badge/OBD2-sólo%20lectura-39E58C)
 
-<img src="docs/capturas/inicio-sport.png" alt="Inicio de Civic OS en modo SPORT" width="880">
+<img src="docs/capturas/inicio-sport.jpg" alt="Inicio de Civic OS en modo SPORT" width="880">
 
 </div>
 
@@ -18,6 +18,11 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 (1.8 L R18Z1, automático de 5 velocidades). Funciona como launcher, lee el auto por OBD2
 (Bluetooth o WiFi) y trae un **Modo Sport** con turbo simulado. Funciona **sin root** y
 **sin conexión a internet** (el mapa sólo la necesita fuera de Michoacán).
+
+## Lo nuevo en la 0.14
+
+- **Interfaz nueva** con fondo futurista: cabina negra con luz roja, tarjetas de cristal y la velocidad y tu Civic al centro.
+- **Inicio más limpio:** Sport se enciende en su propia sección y hay una tarjeta con el viaje en curso.
 
 ## Lo nuevo en la 0.13
 
@@ -33,17 +38,17 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 
 | Inicio en Confort | Sport |
 |---|---|
-| <img src="docs/capturas/inicio-confort.png" alt="Inicio en modo Confort" width="420"> | <img src="docs/capturas/sport.png" alt="Sección Sport con el manómetro del turbo" width="420"> |
+| <img src="docs/capturas/inicio-confort.jpg" alt="Inicio en modo Confort" width="420"> | <img src="docs/capturas/sport.jpg" alt="Sección Sport con el manómetro del turbo" width="420"> |
 | **Mapa** | **Inicio en Sport** |
-| <img src="docs/capturas/mapa.png" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.png" alt="Inicio en Sport" width="420"> |
+| <img src="docs/capturas/mapa.png" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.jpg" alt="Inicio en Sport" width="420"> |
 | **Salud del auto** | **Ajustes → Modo técnico** |
-| <img src="docs/capturas/salud.png" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.png" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
+| <img src="docs/capturas/salud.jpg" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.jpg" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
 
 ## Secciones
 
 | Sección | Qué hay |
 |---|---|
-| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, Sport y favoritos. |
+| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, viaje en curso y favoritos. |
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |

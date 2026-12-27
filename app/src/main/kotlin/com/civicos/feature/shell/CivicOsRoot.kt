@@ -50,6 +50,7 @@ import androidx.navigation.navArgument
 import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicPalette
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.CockpitBackground
 import com.civicos.core.designsystem.FixedDesignCanvas
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.LocalCivicColors
@@ -139,10 +140,12 @@ fun MainShell(
     }
 
     CompositionLocalProvider(LocalCivicColors provides shellColors) {
-        Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
+        Box(Modifier.fillMaxSize()) {
+            CockpitBackground(vivid = currentRoute == null || currentRoute == Routes.HOME, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize()) {
                 TopStatusBar(
                     state = state,
+                    showModeSwitch = RailDestination.forRoute(currentRoute) == RailDestination.SPORT,
                     sportOn = sportOn,
                     onSportChange = driveMode::setSport,
                     onOpenObd = { nav.navigateSingle(Routes.OBD) },
@@ -153,7 +156,7 @@ fun MainShell(
                         onSelect = { d -> nav.navigateSingle(d.route) },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
-                        ContentNavHost(nav, state, launcher, openShortcut, sportOn, driveMode::setSport, update.release?.version?.toString())
+                        ContentNavHost(nav, state, launcher, openShortcut, update.release?.version?.toString())
                     }
                 }
             }
@@ -259,8 +262,6 @@ private fun ContentNavHost(
     state: VehicleUiState,
     launcher: LauncherViewModel,
     openShortcut: (DockShortcut) -> Unit,
-    sportOn: Boolean,
-    onSportChange: (Boolean) -> Unit,
     newVersion: String?,
 ) {
     val animate = LocalAnimationsEnabled.current
@@ -280,8 +281,6 @@ private fun ContentNavHost(
             HomeScreen(
                 state = state,
                 launcher = launcher,
-                sportOn = sportOn,
-                onSportChange = onSportChange,
                 onOpenRoute = { nav.navigateSingle(it) },
                 onOpenShortcut = openShortcut,
                 newVersion = newVersion,
