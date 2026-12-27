@@ -38,7 +38,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.civicos.BuildConfig
 import com.civicos.autostart.Autostart
 import com.civicos.core.datastore.DataSourceMode
 import com.civicos.core.datastore.ThemeMode
@@ -61,6 +60,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun SettingsScreen(
     launcher: com.civicos.launcher.LauncherViewModel,
+    moving: Boolean,
     onOpenObd: () -> Unit,
     onOpenDeveloper: () -> Unit,
     onOpenHondaLab: () -> Unit,
@@ -178,9 +178,12 @@ fun SettingsScreen(
             }
         }
 
+        BackupCard()
+
+        UpdateCard(moving)
+
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Acerca de")
-            Text("Civic OS ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleMedium, color = colors.text)
             Text("Honda Civic LX 2013, 1.8 L, automático de 5 velocidades", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
         }
 

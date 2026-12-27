@@ -1,3 +1,5 @@
+import java.util.Properties
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -7,6 +9,13 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
 }
+
+// La firma fija vive fuera del repositorio: en esta PC la señala local.properties (civicos.firma)
+// y en GitHub llega por los secretos. Sin ella el APK de release sale sin firmar.
+val signingDir: File? = System.getenv("CIVICOS_FIRMA")?.let(::File)
+    ?: rootProject.file("local.properties").takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use(::load) }.getProperty("civicos.firma")?.let(::File)
+    }
 
 android {
     namespace = "com.civicos"
@@ -20,8 +29,21 @@ android {
         versionName = "0.13.0"
     }
 
+    signingConfigs {
+        if (signingDir != null) {
+            create("civicos") {
+                val password = File(signingDir, "contrasena.txt").readText().trim()
+                storeFile = File(signingDir, "civic-os.p12")
+                storePassword = password
+                keyAlias = "civicos"
+                keyPassword = password
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("civicos")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

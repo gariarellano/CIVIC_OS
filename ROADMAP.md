@@ -44,6 +44,8 @@
 - [x] Kilometraje con el contador del auto
 - [x] Mapa con la calle actual (`StreetMatcher`, OpenStreetMap)
 - [x] Mapa completo de Michoacán guardado en el estéreo
+- [x] Actualizaciones desde la app y respaldo de los datos (probado en el estéreo virtual)
+- [ ] Probar la actualización en el estéreo real
 - [ ] Confirmar la unidad de la presión del A/C y comparar la temperatura de la transmisión con otro medidor
 - [ ] Probar la v0.13 en el estéreo y en el auto
 

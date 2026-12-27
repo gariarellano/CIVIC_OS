@@ -25,6 +25,8 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
   toda la cabina se enciende en rojo.
 - **Datos reales del Civic:** palanca, freno, aire acondicionado, aceite de la transmisión y códigos de las
   bolsas de aire. Qué está confirmado y qué no: [`docs/HALLAZGOS_HONDA.md`](docs/HALLAZGOS_HONDA.md).
+- **Actualizaciones y respaldo.** La app avisa cuando hay versión nueva y la instala con el auto parado. Tus datos se
+  guardan y se restauran desde Ajustes. Cómo publicar: [`docs/PUBLICAR.md`](docs/PUBLICAR.md).
 - **Mapa** con el nombre de la calle en grande.
 - **Kilometraje que avanza solo** con el contador del auto.
 - **Nada de depuración a la vista:** lo técnico aparece sólo con Ajustes → Modo técnico.

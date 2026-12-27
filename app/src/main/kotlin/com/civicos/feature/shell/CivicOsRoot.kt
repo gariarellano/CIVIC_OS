@@ -65,6 +65,7 @@ import com.civicos.feature.map.MapScreen
 import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
+import com.civicos.feature.settings.UpdateViewModel
 import com.civicos.feature.splash.SplashScreen
 import com.civicos.feature.trips.TripsScreen
 import com.civicos.feature.vehicle.HealthHubScreen
@@ -118,6 +119,10 @@ fun MainShell(
     val currentRoute = backStack?.destination?.route
     val sportOn = state.preferences.sportSoundEnabled
 
+    val updates: UpdateViewModel = hiltViewModel()
+    val update by updates.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { updates.watch() }
+
     // Como launcher, "atrás" en Inicio no debe cerrar la app.
     BackHandler(enabled = currentRoute == null || currentRoute == Routes.HOME) {}
 
@@ -148,7 +153,7 @@ fun MainShell(
                         onSelect = { d -> nav.navigateSingle(d.route) },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
-                        ContentNavHost(nav, state, launcher, openShortcut, sportOn, driveMode::setSport)
+                        ContentNavHost(nav, state, launcher, openShortcut, sportOn, driveMode::setSport, update.release?.version?.toString())
                     }
                 }
             }
@@ -256,6 +261,7 @@ private fun ContentNavHost(
     openShortcut: (DockShortcut) -> Unit,
     sportOn: Boolean,
     onSportChange: (Boolean) -> Unit,
+    newVersion: String?,
 ) {
     val animate = LocalAnimationsEnabled.current
     NavHost(
@@ -278,6 +284,7 @@ private fun ContentNavHost(
                 onSportChange = onSportChange,
                 onOpenRoute = { nav.navigateSingle(it) },
                 onOpenShortcut = openShortcut,
+                newVersion = newVersion,
             )
         }
         composable(
@@ -307,6 +314,7 @@ private fun ContentNavHost(
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 launcher = launcher,
+                moving = !state.isStale && (state.snapshot.speedKmh ?: 0.0) >= 1.0,
                 onOpenObd = { nav.navigateSingle(Routes.OBD) },
                 onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
                 onOpenHondaLab = { nav.navigateSingle(Routes.HONDA_LAB) },

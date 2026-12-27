@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [DtcHistoryEntity::class, VoltageSampleEntity::class, AnomalyEventEntity::class, TripEntity::class,
         MaintenanceRecordEntity::class, MaintenanceIntervalEntity::class],
-    version = 3,
+    version = CivicOsDatabase.VERSION,
     exportSchema = false,
 )
 abstract class CivicOsDatabase : RoomDatabase() {
@@ -19,6 +19,8 @@ abstract class CivicOsDatabase : RoomDatabase() {
     abstract fun maintenanceDao(): MaintenanceDao
 
     companion object {
+        const val VERSION = 3
+
         /** v0.3: agrega la tabla de viajes sin borrar el historial existente. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {

@@ -93,6 +93,8 @@ fun HomeScreen(
     onSportChange: (Boolean) -> Unit,
     onOpenRoute: (String) -> Unit,
     onOpenShortcut: (DockShortcut) -> Unit,
+    /** Versión publicada que falta instalar, o null. */
+    newVersion: String?,
 ) {
     // Se mira antes de que el tablero marque la presentación como vista.
     val intro = remember { !IntroState.played }
@@ -104,7 +106,7 @@ fun HomeScreen(
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Se reconstruye al despertar el estéreo para repetir la presentación.
             key(IntroState.wakeEpoch) {
-                Cluster(state, onOpenRoute, Modifier.fillMaxWidth().weight(1f))
+                Cluster(state, newVersion, onOpenRoute, Modifier.fillMaxWidth().weight(1f))
             }
             Row(Modifier.fillMaxWidth().height(168.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NowPlayingCard(
@@ -155,7 +157,7 @@ private const val RPM_HOT = 6_000f
 private val RPM_MARKS = (0..8).map { it / 8f to "$it" }
 
 @Composable
-private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifier: Modifier) {
+private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (String) -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
     val s = state.snapshot
     val units = state.preferences.units
@@ -199,7 +201,7 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
                 }
                 LeverStrip(s.gear, s.brakePressed, s.agedReadings[HondaReading.GEAR])
             }
-            ClusterNotice(state, onOpenRoute, Modifier.align(Alignment.TopCenter).padding(top = 104.dp))
+            ClusterNotice(state, newVersion, onOpenRoute, Modifier.align(Alignment.TopCenter).padding(top = 104.dp))
         }
         Spacer(Modifier.height(16.dp))
         Readouts(state, arrive = firstShow && animate, onClick = { onOpenRoute(Routes.health()) })
@@ -240,7 +242,7 @@ private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: 
 
 /** Lo más urgente que hay que decir, o cómo empezar si el auto todavía no está conectado. */
 @Composable
-private fun ClusterNotice(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifier: Modifier) {
+private fun ClusterNotice(state: VehicleUiState, newVersion: String?, onOpenRoute: (String) -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
     val warning = state.warnings.firstOrNull()
     val service = state.nextService?.takeIf { it.level == MaintenanceLevel.DUE || it.level == MaintenanceLevel.SOON }
@@ -255,6 +257,8 @@ private fun ClusterNotice(state: VehicleUiState, onOpenRoute: (String) -> Unit, 
             service.reminderText(), if (service.level == MaintenanceLevel.DUE) colors.danger else colors.warning,
             Routes.health(HealthTab.MAINTENANCE),
         )
+        // Lo último en importancia y sólo con el auto parado: se instala así.
+        newVersion != null && (state.snapshot.speedKmh ?: 0.0) < 1.0 -> Triple("Hay una versión nueva: $newVersion", colors.primary, Routes.SETTINGS)
         else -> return
     }
     val blink = rememberBlink(warning != null && warning in CRITICAL)

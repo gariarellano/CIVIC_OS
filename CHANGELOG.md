@@ -15,7 +15,12 @@
   corren a la velocidad real y se detienen contigo.
 - Ajustes → Modo técnico: un interruptor que muestra u oculta el simulador, el Laboratorio Honda, el registro de
   comunicación y los datos de investigación.
+- Actualizaciones: Civic OS avisa cuando hay una versión nueva, la descarga y la instala desde Ajustes con el auto parado.
+  Antes comprueba que el archivo sea el publicado y que tenga la misma firma.
+- Respaldo: guarda viajes, mantenimiento, kilometraje, historial y ajustes en un archivo, y los restaura.
 ### Cambiado
+- Todos los APK llevan la misma firma. Para pasar de una versión anterior hay que desinstalar una última vez, y eso borra
+  los datos de la app.
 - Diseño nuevo. Un arco de RPM cruza la pantalla, la gasolina es un tanque completo y Sport cambia la luz de toda
   la cabina a rojo. Criterios en `docs/DISENO.md`.
 - La app nueva empieza esperando el escáner, ya no con el simulador. Al apagar el Modo técnico se deja el simulador.

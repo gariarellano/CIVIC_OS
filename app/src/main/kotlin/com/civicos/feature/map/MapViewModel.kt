@@ -77,6 +77,8 @@ class MapViewModel @Inject constructor(
     /** Cuadros cuyas calles sí se tienen; en los demás no se afirma nada. */
     private var covered: Set<StreetCell> = emptySet()
     private var loading: Job? = null
+    /** Último cuadro que no se pudo bajar: se sigue intentando, pero ya se avisa. */
+    private var unavailable: StreetCell? = null
 
     /** Sigue al auto mientras el mapa está en pantalla. */
     suspend fun follow() = coroutineScope {
@@ -104,9 +106,15 @@ class MapViewModel @Inject constructor(
         if (cell != loadedCell && loading?.isActive != true) {
             loading = viewModelScope.launch { load(cell) }
         }
+        updateStreet(fix)
+    }
+
+    /** También se llama al terminar de cargar: parado puede no llegar otra ubicación. */
+    private suspend fun updateStreet(fix: MapFix) {
+        val cell = StreetCell.of(fix.lat, fix.lon)
         val known = ways
         _street.value = when {
-            cell !in covered -> if (loading?.isActive == true) StreetState.Loading else StreetState.NoStreets
+            cell !in covered -> if (cell == unavailable) StreetState.NoStreets else StreetState.Loading
             else -> {
                 val way = withContext(Dispatchers.Default) {
                     matcher.match(known, fix.lat, fix.lon, if (fix.moving) fix.bearingDeg else null, fix.accuracyM)
@@ -122,7 +130,13 @@ class MapViewModel @Inject constructor(
 
     /** Primero el cuadro donde vas y luego los ocho de alrededor. */
     private suspend fun load(cell: StreetCell) {
-        val own = streets.streets(cell) ?: return
+        val own = streets.streets(cell)
+        if (own == null) {
+            unavailable = cell
+            refreshStreet()
+            return
+        }
+        unavailable = null
         val around = linkedMapOf(cell to own)
         // Sin los vecinos ya se puede decir la calle; con ellos el mapa se ve completo.
         if (cell !in covered) show(cell, around)
@@ -153,6 +167,11 @@ class MapViewModel @Inject constructor(
         loadedCell = cell
         covered = cells
         _scene.value = scene
+        refreshStreet()
+    }
+
+    private suspend fun refreshStreet() {
+        if (_street.value == StreetState.Loading) _fix.value?.let { updateStreet(it) }
     }
 
     private companion object {

@@ -62,3 +62,9 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
   desaconseja consultas periódicas desde apps. Los datos son © OpenStreetMap contributors con licencia ODbL: hay que
   mostrar el crédito y compartir los cambios que se hagan a esos datos. Para una versión comercial Overpass necesita un
   servidor propio o contratado: el público es donado y no tiene garantía.
+- v0.13: las actualizaciones salen de los Releases públicos de GitHub (`UpdateManager`), sin credenciales en la app. Nunca se
+  instala nada solo. Antes de entregar el APK a Android se comprueban SHA-256, paquete, versión y firma. Sin velocidad
+  conocida (escáner desconectado) se permite instalar: la app no puede saber si el auto se mueve y Android pide confirmar.
+- v0.13: el APK publicado es el de release, firmado con una llave fija fuera del repositorio (`docs/PUBLICAR.md`).
+- v0.13: el respaldo (`BackupManager`) es un zip con la base de datos y los ajustes. Al restaurar se revisa y se aparta; se
+  aplica en `attachBaseContext`, antes de abrir la base de datos. Room migra los respaldos de versiones anteriores.

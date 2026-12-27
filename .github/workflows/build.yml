@@ -21,10 +21,31 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Pruebas y APK debug
+      - name: Preparar la firma fija
+        env:
+          LLAVE: ${{ secrets.CIVICOS_LLAVE_BASE64 }}
+          CONTRASENA: ${{ secrets.CIVICOS_CONTRASENA }}
+        run: |
+          # Sin la firma fija el estéreo no podría actualizar: mejor no publicar nada.
+          if [ -z "$LLAVE" ] || [ -z "$CONTRASENA" ]; then
+            echo "::error::Faltan los secretos CIVICOS_LLAVE_BASE64 y CIVICOS_CONTRASENA (ver docs/PUBLICAR.md)"
+            exit 1
+          fi
+          umask 077
+          mkdir -p "$RUNNER_TEMP/firma"
+          printf '%s' "$LLAVE" | base64 -d > "$RUNNER_TEMP/firma/civic-os.p12"
+          printf '%s' "$CONTRASENA" > "$RUNNER_TEMP/firma/contrasena.txt"
+      - name: Pruebas y APK
+        env:
+          CIVICOS_FIRMA: ${{ runner.temp }}/firma
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon test assembleDebug
+          ./gradlew --no-daemon test assembleRelease
+      - name: Comprobar la firma
+        run: |
+          rm -rf "$RUNNER_TEMP/firma"
+          H=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -oP 'SHA-256 digest: \K\w+' | head -1)
+          [ "$H" = "$(tr -d '[:space:]' < app/firma-sha256.txt)" ] || { echo "::error::La firma del APK no es la de Civic OS"; exit 1; }
       - name: Resumen de pruebas
         run: |
           python3 - <<'PY' | tee resumen.txt
@@ -42,7 +63,7 @@ jobs:
         run: |
           V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          cp app/build/outputs/apk/debug/app-debug.apk "CivicOS-v${V}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "CivicOS-v${V}.apk"
           sha256sum CivicOS-v*.apk | tee -a resumen.txt
           ls -l CivicOS-v*.apk
       - uses: actions/upload-artifact@v4
