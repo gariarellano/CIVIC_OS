@@ -422,7 +422,7 @@ private fun DidCard(
                 is EnhancedReadResult.Incomplete -> r.hex
                 else -> null
             }
-            if (hex != null) {
+            if (!hex.isNullOrBlank()) {
                 Spacer(Modifier.height(6.dp))
                 Text(
                     hex, color = colors.secondaryText, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis,

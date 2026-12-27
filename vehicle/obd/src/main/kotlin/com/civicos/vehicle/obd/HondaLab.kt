@@ -24,9 +24,6 @@ enum class EcuRoute(
 
     val is29Bit: Boolean get() = receiveFilter != null
 
-    /** Encabezado con la prioridad incluida (8 hex), la forma que funcionó en la laptop. */
-    val fullHeader: String get() = if (is29Bit) "18$header" else header
-
     /** Comandos AT para dirigir la siguiente consulta por esta ruta (sólo 29 bits). */
     val setupCommands: List<String>
         get() = if (!is29Bit) emptyList() else listOf("ATSP7", "ATCP18", "ATSH$header", "ATCRA$receiveFilter", "ATH1")

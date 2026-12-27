@@ -339,7 +339,8 @@ class ObdVehicleDataSource(
                 honda.onResponse(current, response, stopped)
                 recordHonda(current, header, response, clock() - started)
                 // Tras una falla, o si ya se llevó su tiempo, sigue lo principal.
-                if (HondaLiveDecoder.message(response, current) == null || clock() - burstStart >= HONDA_BURST_MS) break
+                val more = n < HONDA_MAX_PER_BURST && clock() - burstStart < HONDA_BURST_MS
+                if (!more || HondaLiveDecoder.message(response, current) == null) break
                 did = honda.nextDid(sameBurst = true) ?: break
             }
         }
@@ -573,13 +574,18 @@ class ObdVehicleDataSource(
             }
             val blocks = if (conn.protocol != Elm327Protocol.ISO_15765_4_CAN_29_500) emptyList() else BlockMode.entries.flatMap { mode ->
                 BLOCK_DIDS.map { did ->
-                    // Si se detiene a la mitad, primero se deja el escáner como estaba.
-                    val block = withContext(NonCancellable) { measureBlock(conn, mode, did) }
+                    val block = measureBlock(conn, mode, did)
                     onProgress(++done / total.toFloat())
                     block
                 }
             }
             return ScannerReport(standard, blocks)
+        } catch (e: ObdTransportException) {
+            return null
+        } catch (e: CancellationException) {
+            // Se detuvo a la mitad: el escáner se deja como estaba antes de seguir con lo normal.
+            withContext(NonCancellable) { runCatching { conn.restoreDefaultHeader() } }
+            throw e
         } finally {
             pollingPaused = false
         }
@@ -591,18 +597,27 @@ class ObdVehicleDataSource(
         val times = mutableListOf<Long>()
         val frames = mutableListOf<Int>()
         var useful = 0
-        val problem = conn.direct(EcuRoute.PCM_29.fullHeader, EcuRoute.PCM_29.receiveFilter!!) { ask ->
-            for (c in mode.setup) if (ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null) !is Elm327Response.Data) accepted = false
-            if (accepted) repeat(MEASURE_BLOCK_READS) {
-                val start = clock()
-                val enough: ((String) -> Boolean)? = if (mode.stopEarly) { text -> HondaLiveDecoder.enough(text, did, withBrake = false) } else null
-                val m = ask(command, HONDA_TIMEOUT_MS, enough)
-                times += clock() - start
-                val sparse = HondaLiveDecoder.message(m, did)
-                if (sparse != null && HondaLiveDecoder.hasUsefulBytes(sparse, did)) useful++
-                frames += (m as? Elm327Response.Data)?.lines?.count { it.replace(" ", "").startsWith("18DAF10E") } ?: 0
+        suspend fun run(header: String) = conn.direct(header, EcuRoute.PCM_29.receiveFilter!!) { ask ->
+            try {
+                for (c in mode.setup) if (ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null) !is Elm327Response.Data) accepted = false
+                if (accepted) repeat(MEASURE_BLOCK_READS) {
+                    val start = clock()
+                    val enough: ((String) -> Boolean)? = if (mode.stopEarly) { text -> HondaLiveDecoder.enough(text, did, withBrake = false) } else null
+                    val m = ask(command, HONDA_TIMEOUT_MS, enough)
+                    times += clock() - start
+                    val sparse = HondaLiveDecoder.message(m, did)
+                    if (sparse != null && HondaLiveDecoder.hasUsefulBytes(sparse, did)) useful++
+                    frames += (m as? Elm327Response.Data)?.lines?.count { it.replace(" ", "").startsWith("18DAF10E") } ?: 0
+                }
+            } finally {
+                withContext(NonCancellable) { for (c in mode.reset) ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null) }
             }
-            for (c in mode.reset) ask(c, Elm327Connection.DEFAULT_TIMEOUT_MS, null)
+        }
+        // Las mismas dos formas del encabezado que prueba el sondeo normal.
+        var problem: Elm327Response? = null
+        for (header in HondaLivePoller.HEADERS) {
+            problem = run(header)
+            if (problem == null) break
         }
         return ScannerReport.Block(mode, did, accepted && problem == null && frames.any { it > 0 }, times.averageOrNull(), frames.map { it.toLong() }.averageOrNull(), useful, times.size)
     }

@@ -13,6 +13,7 @@ import com.civicos.vehicle.obd.HondaDid
 import com.civicos.vehicle.obd.HondaEnhancedCatalog
 import com.civicos.vehicle.obd.HondaSignalCatalog
 import com.civicos.vehicle.obd.LeverPosition
+import com.civicos.vehicle.obd.ObdTransportException
 import com.civicos.vehicle.obd.SaePidNames
 import com.civicos.vehicle.obd.ScannerReport
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -144,7 +145,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
         _state.update { it.copy(labBusyDid = did.did) }
         for (route in orderedRoutes(did)) {
             val source = repository.obdSource.value
-            var result = source?.readOnRoute(route, did.did)
+            var result = source?.let { safely { it.readOnRoute(route, did.did) } }
                 ?: EnhancedReadResult.Failure("Disponible sólo con el adaptador OBD2 real")
             source?.lastRawLines?.let { raw[route] = it }
             // Si faltó una parte con algún dato, se repite y se queda la lectura que traiga más.
@@ -152,7 +153,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
             while (source != null && result is EnhancedReadResult.Incomplete && tries < LAB_TRIES && did.arrived(result) < did.signals.size) {
                 tries++
                 delay(LAB_PAUSE_MS)
-                val again = source.readOnRoute(route, did.did)
+                val again = safely { source.readOnRoute(route, did.did) }
                 if (again is EnhancedReadResult.Value || did.arrived(again) > did.arrived(result)) {
                     result = again
                     raw[route] = source.lastRawLines
@@ -212,7 +213,11 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
             }
             _state.update { it.copy(benchmarkProgress = 0f, benchmarkMessage = null) }
             try {
-                val result = source.benchmark(listOf("010C", "010D"), BENCHMARK_MS) { p -> _state.update { it.copy(benchmarkProgress = p) } }
+                val result = try {
+                    source.benchmark(listOf("010C", "010D"), BENCHMARK_MS) { p -> _state.update { it.copy(benchmarkProgress = p) } }
+                } catch (e: ObdTransportException) {
+                    null
+                }
                 _state.update {
                     it.copy(benchmark = result, benchmarkMessage = if (result == null) "Sin conexión con el adaptador" else null)
                 }
@@ -292,7 +297,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
 
     private suspend fun readOnce(pid: EnhancedPid): EnhancedReadResult {
         val source = repository.obdSource.value
-        val result = source?.readEnhanced(_state.value.target, pid.did)
+        val result = source?.let { safely { it.readEnhanced(_state.value.target, pid.did) } }
             ?: EnhancedReadResult.Failure("Disponible sólo con el adaptador OBD2 real")
         _state.update { it.copy(results = it.results + (pid.id to ProbeResult(result, System.currentTimeMillis()))) }
         return result
@@ -336,7 +341,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
                         break
                     }
                     val did = (prefix shl 8) or lo
-                    val result = source.readEnhanced(target, did)
+                    val result = safely { source.readEnhanced(target, did) }
                     if (result is EnhancedReadResult.Failure && result.message.startsWith("Sin conexión")) {
                         _state.update { it.copy(scanMessage = result.message) }
                         break
@@ -374,7 +379,7 @@ class HondaDataViewModel @Inject constructor(private val repository: VehicleRepo
                 }
                 val target = _state.value.target
                 for (did in _state.value.leverDids) {
-                    val result = source.readEnhanced(target, did)
+                    val result = safely { source.readEnhanced(target, did) }
                     _state.update { it.copy(leverLatest = it.leverLatest + (did to result)) }
                 }
                 delay(LEVER_INTERVAL_MS)
@@ -431,6 +436,13 @@ fun HondaDid.describePartial(result: EnhancedReadResult.Incomplete): String {
         arrived > 0 -> "Llegaron $arrived de ${signals.size} datos; repite para buscar los demás"
         else -> "El auto contestó, pero tu escáner perdió la parte con este dato"
     }
+}
+
+/** Si el escáner se desconecta a media consulta es una lectura fallida, no una falla de la app. */
+private suspend fun safely(read: suspend () -> EnhancedReadResult): EnhancedReadResult = try {
+    read()
+} catch (e: ObdTransportException) {
+    EnhancedReadResult.Failure("Sin conexión con el escáner")
 }
 
 fun describeResult(result: EnhancedReadResult?): String = when (result) {

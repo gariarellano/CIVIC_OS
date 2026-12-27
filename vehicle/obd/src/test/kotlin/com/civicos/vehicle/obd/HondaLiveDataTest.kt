@@ -7,6 +7,7 @@ import com.civicos.core.model.HondaReading
 import com.civicos.core.model.ModuleReadStatus
 import com.civicos.core.model.VehicleSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -186,6 +187,29 @@ class HondaLiveDataTest {
         assertTrue(report.blocks.filter { it.mode == BlockMode.SPACED_60 }.none { it.accepted })
         assertEquals("ATFCSM0", transport.sent.last { it.startsWith("ATFCSM") })
         assertEquals(listOf("ATH0", "ATCRA", "ATSHDB33F1"), transport.sent.takeLast(3))
+        source.stop()
+    }
+
+    @Test
+    fun `stopping the measurement restores the scanner and the normal polling`() = runTest {
+        val clone = SlowCloneTransport(
+            clock = { testScheduler.currentTime },
+            answer = { c, _ -> civic29(emptyMap())[c] ?: if (c.startsWith("AT")) "OK" else "?" },
+            latencyMs = { c, _ -> if (c.startsWith("22")) 900L else 50L },
+        )
+        val source = ObdVehicleDataSource({ clone }, backgroundScope, clock = { testScheduler.currentTime })
+        source.start()
+        advanceTimeBy(5_000)
+        val job = launch { source.measureScanner() }
+        while (clone.sent.none { it == "ATFCSM1" }) advanceTimeBy(100)
+        advanceTimeBy(600)
+        job.cancel()
+        advanceTimeBy(1_500)
+        assertTrue(job.isCompleted)
+        assertTrue(clone.sent.lastIndexOf("ATFCSM0") > clone.sent.lastIndexOf("ATFCSM1"))
+        assertEquals("ATSHDB33F1", clone.sent.last { it.startsWith("ATSH") && "0EF1" !in it })
+        advanceTimeBy(8_000)
+        assertTrue(testScheduler.currentTime - source.snapshot.value.timestampMs < 2_000)
         source.stop()
     }
 

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
+import com.hoho.android.usbserial.driver.FtdiSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialDriver
 import com.hoho.android.usbserial.driver.UsbSerialProber
 
@@ -28,6 +29,7 @@ data class UsbObdDevice(
  * Bluetooth del adaptador.
  */
 object UsbObdDevices {
+    private const val FTDI_VENDOR_ID = 0x0403
     private const val PREFIX = "usb:"
     const val ACTION_USB_PERMISSION = "com.civicos.app.USB_PERMISSION"
 
@@ -47,8 +49,13 @@ object UsbObdDevices {
 
     fun drivers(context: Context): List<UsbSerialDriver> {
         val manager = context.getSystemService(UsbManager::class.java) ?: return emptyList()
-        return runCatching { UsbSerialProber.getDefaultProber().findAllDrivers(manager) }.getOrDefault(emptyList())
+        return runCatching { manager.deviceList.values.mapNotNull(::driverFor) }.getOrDefault(emptyList())
     }
+
+    /** Los chips FTDI funcionan igual aunque la marca del escáner les haya puesto otro número de producto. */
+    private fun driverFor(device: UsbDevice): UsbSerialDriver? =
+        UsbSerialProber.getDefaultProber().probeDevice(device)
+            ?: if (device.vendorId == FTDI_VENDOR_ID) FtdiSerialDriver(device) else null
 
     fun findDriver(context: Context, vendorId: Int, productId: Int): UsbSerialDriver? =
         drivers(context).firstOrNull { it.device.vendorId == vendorId && it.device.productId == productId }
@@ -61,7 +68,7 @@ object UsbObdDevices {
     /** El dispositivo es un convertidor USB-serie que sabemos manejar. */
     fun describe(context: Context, device: UsbDevice): UsbObdDevice? {
         val manager = context.getSystemService(UsbManager::class.java) ?: return null
-        val driver = UsbSerialProber.getDefaultProber().probeDevice(device) ?: return null
+        val driver = driverFor(device) ?: return null
         return describe(manager, driver)
     }
 
