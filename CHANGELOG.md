@@ -4,7 +4,7 @@
 ### Corregido
 - Palanca, transmisión y aire acondicionado siempre en N/D. La app cortaba cada consulta Honda a 1 s y el escáner puede
   tardar más; además abandonaba el dato hasta la siguiente conexión y descartaba tramas buenas si el escáner terminaba
-  con un aviso. Pendiente de confirmar en el auto.
+  con un aviso. Confirmado en el auto.
 - «DATOS OBSOLETOS» a ratos: los datos Honda se piden de uno en uno y con descansos, el protocolo encontrado queda fijo y,
   si el escáner se atora, se libera antes de mandarle otra cosa.
 - Inicio: el 1 del arco ya no queda pegado a la velocidad ni el 7 encima del auto.

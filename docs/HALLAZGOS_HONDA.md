@@ -32,4 +32,6 @@ conserva el último kilometraje conocido y se pide capturarlo otra vez. Es aprox
 ## Tiempo de respuesta (v0.13.1)
 - En la laptop un bloque Honda tardó unos 800 ms, contra unos 100 ms de un dato estándar. En el estéreo no se ha medido.
 - La 0.13.0 esperaba 1 s: en simulación, con bloques de 1.1 s o más, palanca, transmisión y A/C quedan siempre en N/D, que es
-  lo que se vio en el auto. PENDIENTE confirmarlo ahí con Modo técnico → Escáner OBD2 → «Datos Honda».
+  lo que se vio en el auto. Con la 0.13.1, en el auto
+  (2026-12-26, motor encendido, detenido) ya llegan palanca, freno, transmisión, A/C y presión. PENDIENTE: medir cuánto tardan
+  (Modo técnico → Escáner OBD2 → «Datos Honda») y confirmar que ya no salgan «DATOS OBSOLETOS».
