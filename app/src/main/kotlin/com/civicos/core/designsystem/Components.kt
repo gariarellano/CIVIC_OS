@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import com.civicos.core.model.DataSourceType
 
-val CardShape = RoundedCornerShape(12.dp)
+val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun CivicCard(
@@ -52,8 +52,7 @@ fun CivicCard(
     val colors = CivicTheme.colors
     Column(
         modifier = modifier
-            .clip(CardShape)
-            .background(colors.card)
+            .glassPanel(colors)
             .then(if (accent != null) Modifier.border(2.dp, accent, CardShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),

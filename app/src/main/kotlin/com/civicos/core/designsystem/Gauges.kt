@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.drawText
@@ -92,6 +93,21 @@ fun SweepArch(
             return Offset(cos(angle).toFloat(), sin(angle).toFloat())
         }
         val width = (size.width * 1.35f / segments) * 0.62f
+        // Filo de luz por fuera del arco, más intenso hasta donde llega la lectura.
+        fun rim(from: Float, to: Float): Path = Path().apply {
+            for (i in 0..RIM_STEPS) {
+                val d = direction(from + (to - from) * i / RIM_STEPS)
+                val x = cx + (rx + 5.dp.toPx()) * d.x
+                val y = cy + (ry + 5.dp.toPx()) * d.y
+                if (i == 0) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        drawPath(rim(0f, 1f), colors.outline.copy(alpha = 0.7f), style = Stroke(1.5.dp.toPx()))
+        if (lit && reading != zero) {
+            val litRim = rim(zero, reading)
+            drawPath(litRim, color.copy(alpha = 0.22f), style = Stroke(8.dp.toPx()))
+            drawPath(litRim, color, style = Stroke(2.dp.toPx()))
+        }
         for (i in 0 until segments) {
             val at = (i + 0.5f) / segments
             val d = direction(at)
@@ -111,8 +127,8 @@ fun SweepArch(
             val fromTip = kotlin.math.abs(reading - at)
             if (on && fromTip < GLOW_SPAN) {
                 val glow = 1f - fromTip / GLOW_SPAN
-                drawLine(c.copy(alpha = 0.16f * glow), inner, outer, strokeWidth = width * 3.4f, cap = StrokeCap.Round)
-                drawLine(c.copy(alpha = 0.26f * glow), inner, outer, strokeWidth = width * 2f, cap = StrokeCap.Round)
+                drawLine(c.copy(alpha = 0.16f * glow), inner, outer, strokeWidth = width * 3.4f)
+                drawLine(c.copy(alpha = 0.26f * glow), inner, outer, strokeWidth = width * 2f)
             }
             drawLine(c, inner, outer, strokeWidth = width)
         }
@@ -129,6 +145,7 @@ fun SweepArch(
 }
 
 private const val GLOW_SPAN = 0.09f
+private const val RIM_STEPS = 48
 private const val ARCH_START = 188f
 private const val ARCH_END = 352f
 

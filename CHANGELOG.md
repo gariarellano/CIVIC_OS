@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0] — 2026-12-27
+### Cambiado
+- Interfaz nueva con fondo futurista: cabina negra con luz roja detrás del auto, malla de hexágonos y un piso en
+  perspectiva, como las primeras versiones. Las tarjetas son de cristal, con volumen y orilla encendida.
+- Inicio: la velocidad y el Civic van al centro del arco, con la palanca a la izquierda y las RPM a la derecha.
+- La barra superior lleva el logotipo CIVIC OS en una placa iluminada.
+- Los avisos de Inicio salen en la tarjeta del viaje, sin tapar el tablero.
+### Añadido
+- Inicio: tarjeta del viaje con los kilómetros recorridos y el rendimiento promedio.
+### Eliminado
+- El botón grande de Sport y el interruptor Confort / Sport de Inicio. El modo se enciende en la sección Sport.
+
 ## [0.13.2] — 2026-12-26
 ### Mejorado
 - Lectura más rápida: la app ya no vacía la entrada antes de cada comando ni descansa entre vueltas que ya tardaron, y los

@@ -1,8 +1,5 @@
 package com.civicos.feature.dashboard
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -11,105 +8,108 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.civicos.core.designsystem.CardShape
-import com.civicos.core.designsystem.CivicPalette
 import com.civicos.core.designsystem.CivicTheme
-import com.civicos.core.designsystem.LocalAnimationsEnabled
+import com.civicos.core.designsystem.contentOn
 import com.civicos.core.designsystem.figureStyle
+import com.civicos.core.designsystem.glassPanel
+import com.civicos.core.designsystem.rememberBlink
+import com.civicos.core.model.DistanceUnit
+import com.civicos.core.model.TripStats
+import com.civicos.core.model.UnitFormatter
+import com.civicos.feature.shell.Routes
 import com.civicos.launcher.DockShortcut
 import com.civicos.launcher.InstalledApp
-import kotlinx.coroutines.delay
-
-/** Placa inclinada hacia adelante: sólo Sport usa esta forma. */
-private val LeaningShape = GenericShape { size, _ ->
-    val lean = size.height * 0.16f
-    moveTo(lean, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width - lean, size.height)
-    lineTo(0f, size.height)
-    close()
-}
 
 /**
- * Entrada a Sport. En Confort es lo único rojo de la pantalla; ya en Sport se
- * invierte a blanco con letras rojas.
+ * Viaje en curso. Si hay algo que decir (alerta, servicio, escáner sin conectar), el aviso ocupa
+ * el lugar del título y el viaje sigue debajo.
  */
 @Composable
-fun SportSlab(sportOn: Boolean, onSportChange: (Boolean) -> Unit, parked: Boolean, onOpenDashboard: () -> Unit, modifier: Modifier = Modifier) {
-    val fill = if (sportOn) CivicPalette.ChampionshipWhite else CivicPalette.SportRed
-    val ink = if (sportOn) CivicPalette.SportRed else Color.White
-    // Un destello la cruza de vez en cuando, sólo con el auto parado.
-    val flash = remember { Animatable(0f) }
-    if (parked && LocalAnimationsEnabled.current) {
-        LaunchedEffect(Unit) {
-            while (true) {
-                delay(5_000)
-                flash.snapTo(0f)
-                flash.animateTo(1f, tween(900, easing = LinearEasing))
-            }
-        }
-    }
-    Row(
-        modifier.clip(LeaningShape).background(fill).drawBehind {
-            val p = flash.value
-            if (p <= 0f || p >= 1f) return@drawBehind
-            val lean = size.height * 0.16f
-            // Tres flechas que avanzan hacia el frente.
-            for (i in 0..2) {
-                val x = (size.width + size.height) * p - size.height + i * size.height * 0.34f
-                val chevron = Path().apply {
-                    moveTo(x + lean, 0f)
-                    lineTo(x + lean + size.height * 0.3f, size.height / 2)
-                    lineTo(x + lean, size.height)
-                }
-                drawPath(chevron, ink.copy(alpha = 0.10f + 0.06f * i), style = Stroke(16.dp.toPx()))
-            }
-        }.clickable { onSportChange(!sportOn) },
-        verticalAlignment = Alignment.CenterVertically,
+fun TripCard(
+    trip: TripStats?,
+    distanceUnit: DistanceUnit,
+    notice: HomeNotice?,
+    onOpenRoute: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = CivicTheme.colors
+    val missing = colors.secondaryText
+    Column(
+        modifier.glassPanel(colors, neon = true).clickable { onOpenRoute(Routes.TRIPS) }.padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        Column(Modifier.weight(1f).padding(start = 44.dp)) {
-            Text("Sport", color = ink, style = figureStyle(76.sp).copy(fontStyle = FontStyle.Italic), maxLines = 1)
-            Text(
-                if (sportOn) "Encendido. Toca para volver a Confort" else "Toca para encenderlo",
-                color = ink, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-            )
+        if (notice != null) {
+            val blink = rememberBlink(notice.critical)
+            Row(
+                Modifier.fillMaxWidth().graphicsLayer { alpha = blink }.clip(RoundedCornerShape(10.dp)).background(notice.tint)
+                    .clickable { onOpenRoute(notice.route) }.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    notice.text, color = contentOn(notice.tint), fontSize = 18.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Outlined.ChevronRight, null, tint = contentOn(notice.tint), modifier = Modifier.size(26.dp))
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Route, null, tint = colors.primary, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(if (trip == null) "Sin viaje en curso" else "Este viaje", color = colors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
         }
-        Column(
-            Modifier.fillMaxHeight().clickable(onClick = onOpenDashboard).padding(start = 16.dp, end = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(Icons.Outlined.Speed, null, tint = ink, modifier = Modifier.size(42.dp))
-            Text("Turbo", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth()) {
+            val km = trip?.let { UnitFormatter.convertDistance(it.distanceKm, distanceUnit) }
+            TripFigure(UnitFormatter.decimal(km), distanceUnit.symbol, "Recorrido", if (km == null) missing else colors.text)
+            val economy = trip?.averageKmPerLiter
+            TripFigure(
+                UnitFormatter.economy(economy, distanceUnit), UnitFormatter.economyUnit(distanceUnit), "Promedio",
+                if (economy == null) missing else colors.text,
+            )
         }
     }
 }
+
+@Composable
+private fun RowScope.TripFigure(value: String, unit: String, label: String, color: Color) {
+    val colors = CivicTheme.colors
+    Column(Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, color = color, style = figureStyle(42.sp), maxLines = 1)
+            if (value != UnitFormatter.NOT_AVAILABLE) {
+                Text(unit, color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp, bottom = 5.dp))
+            }
+        }
+        Text(label, color = colors.secondaryText, fontSize = 17.sp, maxLines = 1)
+    }
+}
+
+/** Lo más urgente que hay que decir en Inicio y a dónde lleva. */
+data class HomeNotice(val text: String, val tint: Color, val route: String, val critical: Boolean)
 
 /** Accesos a otras apps. Mantén presionado uno para cambiar su app. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -128,7 +128,7 @@ fun FavoritesRow(
                 pair.forEach { shortcut ->
                     val bitmap = iconFor(shortcut)?.icon
                     Row(
-                        Modifier.weight(1f).fillMaxHeight().clip(CardShape).background(colors.card)
+                        Modifier.weight(1f).fillMaxHeight().glassPanel(colors)
                             .combinedClickable(onClick = { onOpen(shortcut) }, onLongClick = { onLongPress(shortcut) })
                             .padding(horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,

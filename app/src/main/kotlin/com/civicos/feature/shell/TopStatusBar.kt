@@ -46,22 +46,27 @@ import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.StatusDot
 import com.civicos.core.designsystem.contentOn
 import com.civicos.core.designsystem.figureStyle
+import com.civicos.core.designsystem.topPlate
 import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.UnitFormatter
 
 /** Alto de la barra superior. */
 val TopBarHeight = 64.dp
 
-/** Hora y clima a la izquierda, modo de manejo al centro y conexión con el auto a la derecha. */
+/**
+ * Hora y clima a la izquierda, logotipo al centro y conexión con el auto a la derecha. En la
+ * sección Sport el logotipo cede su lugar al interruptor Confort / Sport.
+ */
 @Composable
 fun TopStatusBar(
     state: VehicleUiState,
+    showModeSwitch: Boolean,
     sportOn: Boolean,
     onSportChange: (Boolean) -> Unit,
     onOpenObd: () -> Unit,
 ) {
     val colors = CivicTheme.colors
-    Box(Modifier.fillMaxWidth().height(TopBarHeight).background(colors.surface)) {
+    Box(Modifier.fillMaxWidth().height(TopBarHeight).topPlate(colors)) {
         Row(Modifier.align(Alignment.CenterStart).padding(start = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(TimeFormat.time(state.nowMs), color = colors.text, style = figureStyle(38.sp))
             Spacer(Modifier.width(18.dp))
@@ -71,7 +76,11 @@ fun TopStatusBar(
                 Text(UnitFormatter.temperature(t, state.preferences.units.temperature), color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Medium)
             }
         }
-        DriveModeSwitch(sportOn, onSportChange, Modifier.align(Alignment.Center))
+        if (showModeSwitch) {
+            DriveModeSwitch(sportOn, onSportChange, Modifier.align(Alignment.Center))
+        } else {
+            Logo(Modifier.align(Alignment.Center))
+        }
         Row(Modifier.align(Alignment.CenterEnd).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             ConnectionIndicator(state, onOpenObd)
             Spacer(Modifier.width(6.dp))
@@ -79,6 +88,17 @@ fun TopStatusBar(
             SystemIcon(if (state.system.wifiConnected) Icons.Outlined.Wifi else Icons.Outlined.WifiOff, state.system.wifiConnected, "WiFi")
             NotificationCenter(state)
         }
+    }
+}
+
+@Composable
+private fun Logo(modifier: Modifier = Modifier) {
+    val colors = CivicTheme.colors
+    val style = figureStyle(38.sp).copy(fontStyle = FontStyle.Italic, letterSpacing = 4.sp)
+    Row(modifier) {
+        Text("CIVIC", color = colors.text, style = style)
+        Spacer(Modifier.width(12.dp))
+        Text("OS", color = colors.primary, style = style)
     }
 }
 

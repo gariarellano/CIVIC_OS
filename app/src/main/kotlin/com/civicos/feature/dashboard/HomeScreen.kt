@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +63,6 @@ import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.SweepArch
 import com.civicos.core.designsystem.contentOn
 import com.civicos.core.designsystem.figureStyle
-import com.civicos.core.designsystem.rememberBlink
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.DataSourceType
@@ -78,19 +80,18 @@ import com.civicos.feature.shell.VehicleUiState
 import com.civicos.launcher.DockShortcut
 import com.civicos.launcher.LauncherViewModel
 import com.civicos.media.NowPlayingCard
-import kotlin.math.sin
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
- * Inicio: el tablero (arco de RPM, velocidad, palanca y foto del auto) manda; debajo la
- * música y Sport, y a la derecha el tanque de gasolina con los accesos a otras apps.
+ * Inicio: el tablero (arco de RPM con la velocidad y el auto al centro) manda; debajo la
+ * música y el viaje, y a la derecha el tanque de gasolina con los accesos a otras apps.
  */
 @Composable
 fun HomeScreen(
     state: VehicleUiState,
     launcher: LauncherViewModel,
-    sportOn: Boolean,
-    onSportChange: (Boolean) -> Unit,
     onOpenRoute: (String) -> Unit,
     onOpenShortcut: (DockShortcut) -> Unit,
     /** Versión publicada que falta instalar, o null. */
@@ -106,7 +107,7 @@ fun HomeScreen(
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Se reconstruye al despertar el estéreo para repetir la presentación.
             key(IntroState.wakeEpoch) {
-                Cluster(state, newVersion, onOpenRoute, Modifier.fillMaxWidth().weight(1f))
+                Cluster(state, onOpenRoute, Modifier.fillMaxWidth().weight(1f))
             }
             Row(Modifier.fillMaxWidth().height(168.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 NowPlayingCard(
@@ -119,8 +120,8 @@ fun HomeScreen(
                     onOpenSource = launcher::openMediaSource,
                     modifier = Modifier.weight(1.15f).fillMaxHeight(),
                 )
-                SportSlab(
-                    sportOn, onSportChange, parked = (state.snapshot.speedKmh ?: 0.0) < 1.0, onOpenDashboard = { onOpenRoute(Routes.sport()) },
+                TripCard(
+                    state.currentTrip, state.preferences.units.distance, homeNotice(state, newVersion), onOpenRoute,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -157,7 +158,7 @@ private const val RPM_HOT = 6_000f
 private val RPM_MARKS = (0..8).map { it / 8f to "$it" }
 
 @Composable
-private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (String) -> Unit, modifier: Modifier) {
+private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifier: Modifier) {
     val colors = CivicTheme.colors
     val s = state.snapshot
     val units = state.preferences.units
@@ -174,10 +175,17 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
                 startupSweep = firstShow,
                 modifier = Modifier.fillMaxSize(),
             )
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(end = 178.dp).fillMaxWidth(0.38f),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
+            Row(Modifier.align(Alignment.TopCenter).padding(top = 80.dp), verticalAlignment = Alignment.Bottom) {
+                val unitModifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 20.dp)
+                // El mismo rótulo invisible a la izquierda deja la cifra justo al centro.
+                Text(units.speed.symbol, color = Color.Transparent, fontSize = 20.sp, modifier = unitModifier.clearAndSetSemantics {})
+                Text(
+                    UnitFormatter.speed(s.speedKmh, units.speed), color = if (s.speedKmh == null) colors.secondaryText else colors.text,
+                    style = figureStyle(if (s.speedKmh == null) 84.sp else 124.sp), maxLines = 1,
+                )
+                Text(units.speed.symbol, color = colors.secondaryText, fontSize = 20.sp, modifier = unitModifier)
+            }
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = 16.dp).width(330.dp), contentAlignment = Alignment.BottomCenter) {
                 LightRoad(speedKmh = s.speedKmh.takeIf { !state.isStale }, modifier = Modifier.fillMaxWidth().aspectRatio(CAR_RATIO))
                 AnimatedCar(
                     // Con datos obsoletos (auto apagado) el motor cuenta como apagado: al volver
@@ -187,21 +195,17 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(start = 122.dp, bottom = 4.dp)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    val speed = UnitFormatter.speed(s.speedKmh, units.speed)
-                    Text(
-                        speed, color = if (s.speedKmh == null) colors.secondaryText else colors.text,
-                        style = figureStyle(if (s.speedKmh == null) 84.sp else 144.sp), maxLines = 1,
-                    )
-                    Text(
-                        units.speed.symbol, color = colors.secondaryText, fontSize = 20.sp,
-                        modifier = Modifier.padding(start = 8.dp, bottom = 22.dp),
-                    )
-                }
-                LeverStrip(s.gear, s.brakePressed, s.agedReadings[HondaReading.GEAR])
+            LeverStrip(
+                s.gear, s.brakePressed, s.agedReadings[HondaReading.GEAR],
+                Modifier.align(Alignment.BottomStart).padding(start = 84.dp),
+            )
+            Column(Modifier.align(Alignment.BottomEnd).padding(end = 112.dp), horizontalAlignment = Alignment.End) {
+                Text("RPM", color = colors.secondaryText, fontSize = 17.sp)
+                Text(
+                    s.rpm?.let { "%,d".format(Locale.US, it.roundToInt()) } ?: UnitFormatter.NOT_AVAILABLE,
+                    color = if (s.rpm == null) colors.secondaryText else colors.text, style = figureStyle(42.sp), maxLines = 1,
+                )
             }
-            ClusterNotice(state, newVersion, onOpenRoute, Modifier.align(Alignment.TopCenter).padding(top = 104.dp))
         }
         Spacer(Modifier.height(16.dp))
         Readouts(state, arrive = firstShow && animate, onClick = { onOpenRoute(Routes.health()) })
@@ -210,63 +214,58 @@ private fun Cluster(state: VehicleUiState, newVersion: String?, onOpenRoute: (St
 
 /** Posiciones de la palanca, como en el tablero del auto. Sin lectura no se ilumina ninguna. */
 @Composable
-private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: Int?) {
+private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: Int?, modifier: Modifier = Modifier) {
     val colors = CivicTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        if (gear == null) {
-            Text("Palanca N/D", color = colors.secondaryText, fontSize = 20.sp, modifier = Modifier.height(44.dp).wrapContentHeight())
-        } else {
-            GearPosition.entries.forEach { g ->
-                val on = g == gear
-                Box(
-                    Modifier.height(44.dp).widthIn(min = 34.dp).clip(RoundedCornerShape(6.dp))
-                        .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 7.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        g.label, color = if (!on) colors.secondaryText.copy(alpha = 0.7f) else if (ageSeconds == null) contentOn(colors.primary) else colors.text,
-                        style = figureStyle(if (on) 32.sp else 23.sp),
-                    )
+    Column(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (brakePressed == true) Text("Freno", color = colors.danger, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            if (gear != null && ageSeconds != null) Text("hace $ageSeconds s", color = colors.secondaryText, fontSize = 17.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (gear == null) {
+                Text("Palanca N/D", color = colors.secondaryText, fontSize = 20.sp, modifier = Modifier.height(44.dp).wrapContentHeight())
+            } else {
+                GearPosition.entries.forEach { g ->
+                    val on = g == gear
+                    Box(
+                        Modifier.height(44.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            g.label, color = if (!on) colors.secondaryText.copy(alpha = 0.8f) else if (ageSeconds == null) contentOn(colors.primary) else colors.text,
+                            style = figureStyle(if (on) 32.sp else 23.sp),
+                        )
+                    }
                 }
             }
-        }
-        if (gear != null && ageSeconds != null) {
-            Text("hace $ageSeconds s", color = colors.secondaryText, fontSize = 17.sp, modifier = Modifier.padding(start = 8.dp))
-        }
-        if (brakePressed == true) {
-            Spacer(Modifier.width(14.dp))
-            Text("Freno", color = colors.danger, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 /** Lo más urgente que hay que decir, o cómo empezar si el auto todavía no está conectado. */
 @Composable
-private fun ClusterNotice(state: VehicleUiState, newVersion: String?, onOpenRoute: (String) -> Unit, modifier: Modifier) {
+@ReadOnlyComposable
+private fun homeNotice(state: VehicleUiState, newVersion: String?): HomeNotice? {
     val colors = CivicTheme.colors
-    val warning = state.warnings.firstOrNull()
+    val warning = state.warnings.firstOrNull { it in CRITICAL } ?: state.warnings.firstOrNull()
     val service = state.nextService?.takeIf { it.level == MaintenanceLevel.DUE || it.level == MaintenanceLevel.SOON }
-    val (text, tint, route) = when {
-        warning != null -> Triple(
+    return when {
+        warning != null -> HomeNotice(
             warning.label + if (state.snapshot.source.isSimulated) " (simulado)" else "",
-            if (warning in CRITICAL) colors.danger else colors.warning, Routes.health(),
+            if (warning in CRITICAL) colors.danger else colors.warning, Routes.health(), critical = warning in CRITICAL,
         )
         state.snapshot.source == DataSourceType.NONE && state.connection is ConnectionState.Disconnected ->
-            Triple("Conecta tu escáner para ver el auto", colors.primary, Routes.OBD)
-        service != null -> Triple(
+            HomeNotice("Conecta tu escáner para ver el auto", colors.primary, Routes.OBD, critical = false)
+        service != null -> HomeNotice(
             service.reminderText(), if (service.level == MaintenanceLevel.DUE) colors.danger else colors.warning,
-            Routes.health(HealthTab.MAINTENANCE),
+            Routes.health(HealthTab.MAINTENANCE), critical = false,
         )
         // Lo último en importancia y sólo con el auto parado: se instala así.
-        newVersion != null && (state.snapshot.speedKmh ?: 0.0) < 1.0 -> Triple("Hay una versión nueva: $newVersion", colors.primary, Routes.SETTINGS)
-        else -> return
+        newVersion != null && (state.snapshot.speedKmh ?: 0.0) < 1.0 ->
+            HomeNotice("Hay una versión nueva: $newVersion", colors.primary, Routes.SETTINGS, critical = false)
+        else -> null
     }
-    val blink = rememberBlink(warning != null && warning in CRITICAL)
-    Text(
-        text, color = contentOn(tint), fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = modifier.graphicsLayer { alpha = blink }.clip(RoundedCornerShape(8.dp)).background(tint)
-            .clickable { onOpenRoute(route) }.padding(horizontal = 16.dp, vertical = 9.dp),
-    )
 }
 
 private val CRITICAL = setOf(VehicleWarning.OVERHEATING, VehicleWarning.LOW_BATTERY)
@@ -305,7 +304,7 @@ private fun Readouts(state: VehicleUiState, arrive: Boolean, onClick: () -> Unit
         )
         Readout(
             step(3), "Aire", when (s.acOn) { true -> "Encendido"; false -> "Apagado"; null -> UnitFormatter.NOT_AVAILABLE },
-            if (s.acOn == true) colors.primary else if (s.acOn == null) colors.secondaryText else colors.text,
+            if (s.acOn == true) colors.accent else if (s.acOn == null) colors.secondaryText else colors.text,
             s.agedReadings[HondaReading.AC],
         )
     }

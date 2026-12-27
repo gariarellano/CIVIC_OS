@@ -31,12 +31,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.civicos.core.designsystem.CardShape
 import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.StatusPill
 import com.civicos.core.designsystem.SweepArch
 import com.civicos.core.designsystem.figureStyle
+import com.civicos.core.designsystem.glassPanel
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.HealthScore
 import com.civicos.core.model.HondaReading
@@ -101,7 +101,7 @@ fun HealthSummaryScreen(state: VehicleUiState, onOpenTab: (HealthTab) -> Unit) {
             CivicButton("Revisar códigos", onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.fillMaxWidth())
         }
 
-        Column(Modifier.weight(1f).fillMaxHeight().clip(CardShape).background(colors.card)) {
+        Column(Modifier.weight(1f).fillMaxHeight().glassPanel(colors)) {
             // Motor: Check Engine
             val codes = s.reportedDtcCount
             SystemRow(

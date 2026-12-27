@@ -1,22 +1,26 @@
 # Diseño de Civic OS
 
-Idea: el tablero del Civic 2013 cambia la luz ambiental según cómo se maneja. Civic OS hace lo mismo con
-toda la pantalla. En **Confort** es una cabina azul de noche; en **Sport** la cabina completa se enciende en
-rojo Honda y los números pasan a blanco «Championship White». Ese cambio es el único gesto fuerte; lo demás es
-callado.
+Idea: una cabina de noche con la luz ambiental encendida. En **Confort** es negra con luz roja detrás del auto; en
+**Sport** la cabina completa se enciende en rojo Honda y los números pasan a blanco «Championship White».
 
 ## Color
 | Papel | Confort | Sport |
 |---|---|---|
-| Fondo | `#0F2238` | `#4B0710` |
-| Panel | `#17314E` | `#6B0E1A` |
-| Panel alto | `#214264` | `#871925` |
-| Texto | `#F2F6FA` | `#FFF6EA` |
-| Texto secundario | `#A9C0D6` | `#EDB9AF` |
-| Acento | `#5CB8FF` | `#FFF1DC` |
+| Fondo | `#08090C` | `#4B0710` |
+| Panel | `#14161C` | `#6B0E1A` |
+| Panel alto | `#242731` | `#871925` |
+| Luz | `#FF1F33` | `#FF4A55` |
+| Texto | `#F6F7F9` | `#FFF6EA` |
+| Texto secundario | `#ABB1BE` | `#EDB9AF` |
+| Acento | `#FF2E3E` | `#FFF1DC` |
 
-El rojo `#D9152A` sólo aparece en Confort como invitación a entrar a Sport. Verde, ámbar y coral son estados,
-nunca decoración.
+El rojo es la luz de la cabina, así que nunca significa falla por sí solo: las alertas van en naranja o ámbar y
+siempre con texto. Verde, ámbar y naranja son estados, nunca decoración.
+
+## Profundidad
+- `CockpitBackground`: luz detrás del auto, hexágonos, haces y piso en perspectiva. Se dibuja una vez en una imagen;
+  en Inicio va a toda intensidad y en las demás pantallas a la mitad.
+- `glassPanel`: tarjeta de cristal con luz arriba. La orilla roja (`neon`) es sólo para los paneles de Inicio.
 
 ## Tipografía
 - Cifras: condensada del sistema, negrita. En Sport se inclinan.
@@ -25,15 +29,16 @@ nunca decoración.
 
 ## Inicio
 ```
-┌──────┬───────────────────────────────────────┬────────────┐
-│ menú │      arco de RPM (como el S2000)      │  gasolina  │
-│      │   64 km/h          foto del Civic     │  (tanque   │
-│      │   P R N D D3 2 1                      │   grande)  │
-│      │   motor  transmisión  batería  A/C    │            │
-│      ├───────────────────┬───────────────────┼────────────┤
-│      │ música            │ Sport             │ favoritos  │
-└──────┴───────────────────┴───────────────────┴────────────┘
+┌──────────────────────╲  CIVIC OS  ╱──────────────────────┐
+│ menú │        arco de RPM                   │  gasolina  │
+│      │           64 km/h                    │  (tanque   │
+│      │  P R N D  foto del Civic  RPM        │   grande)  │
+│      │  motor  transmisión  batería  aire   │            │
+│      ├───────────────────┬──────────────────┼────────────┤
+│      │ música            │ viaje y avisos   │ favoritos  │
+└──────┴───────────────────┴──────────────────┴────────────┘
 ```
+Sport no tiene botón en Inicio: se entra por el menú y ahí la barra superior muestra el interruptor.
 
 ## Reglas
 - Un dato que falta sale como N/D. La palanca muestra dónde está la palanca, no la marcha 1–5.
