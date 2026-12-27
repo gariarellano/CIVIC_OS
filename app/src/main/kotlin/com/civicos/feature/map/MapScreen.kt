@@ -1,29 +1,31 @@
-package com.civicos.feature.dashboard
+package com.civicos.feature.map
 
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.location.Location
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Navigation
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,23 +37,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.civicos.core.designsystem.CivicCard
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.civicos.core.designsystem.CardShape
+import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.MapFollow
+import com.civicos.data.OSM_USER_AGENT
+import com.civicos.feature.shell.VehicleUiState
+import java.io.File
 import kotlinx.coroutines.delay
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.modules.OfflineTileProvider
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.tileprovider.util.SimpleRegisterReceiver
 import org.osmdroid.util.GeoPoint
@@ -59,15 +69,6 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
-import java.io.File
-
-/** Origen de los mosaicos del mapa. */
-private enum class MapMode(val label: String) {
-    /** Archivos .mbtiles copiados al estéreo: funciona sin internet. */
-    OFFLINE_FILES("Mapa sin conexión"),
-    /** OpenStreetMap: guarda lo que ves para usarlo después sin internet. */
-    CACHED_ONLINE("Mapa guardado al navegar"),
-}
 
 private object MapPermissionState {
     /** Se pide el permiso una sola vez por arranque de la app. */
@@ -81,65 +82,102 @@ private fun offlineMapFiles(context: Context): List<File> =
     offlineMapsDir(context)?.listFiles { f -> f.isFile && f.name.endsWith(".mbtiles", ignoreCase = true) }?.toList().orEmpty()
 
 /**
- * Tarjeta de navegación con mapa de OpenStreetMap (osmdroid) en tiempo real:
- * te sigue con una flecha que gira según tu rumbo y se acerca o aleja según la
- * velocidad. Sin internet usa los mapas guardados o los .mbtiles copiados.
- * El mapa no recibe toques: tocar la tarjeta abre Maps o Waze.
+ * Mapa: dónde estás y, en letra grande, en qué calle. Te sigue con una flecha y se acerca o
+ * aleja según la velocidad. No da rutas. Sin internet usa lo que ya se había visto.
  */
 @Composable
-fun MapCard(onClick: () -> Unit, modifier: Modifier) {
+fun MapScreen(state: VehicleUiState, viewModel: MapViewModel = hiltViewModel()) {
     val colors = CivicTheme.colors
     val context = LocalContext.current
+    val street by viewModel.street.collectAsStateWithLifecycle()
     var hasLocation by remember { mutableStateOf(hasLocationPermission(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         hasLocation = result.values.any { it }
     }
+    val askPermission = { launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
     LaunchedEffect(Unit) {
         if (!hasLocation && !MapPermissionState.asked) {
             MapPermissionState.asked = true
-            launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            askPermission()
         }
     }
-    var hasFix by remember { mutableStateOf(false) }
     val offlineFiles = remember { offlineMapFiles(context) }
-    val mode = if (offlineFiles.isNotEmpty()) MapMode.OFFLINE_FILES else MapMode.CACHED_ONLINE
+    val locationOn = state.system.gpsEnabled
+    var online by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            online = hasInternet(context)
+            delay(3_000)
+        }
+    }
 
-    CivicCard(modifier, padding = 0.dp) {
-        Box(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().clip(CardShape).background(colors.card)) {
+        Row(
+            Modifier.fillMaxWidth().height(128.dp).padding(horizontal = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val s = street
+            val name = (s as? StreetState.OnStreet)?.name
+            val (title, detail) = when {
+                !hasLocation -> "Falta el permiso de ubicación" to "Sin él no se puede saber en qué calle vas."
+                !locationOn && s == StreetState.NoFix -> "La ubicación está apagada" to "Enciéndela en los ajustes del estéreo."
+                s == StreetState.NoFix -> "Buscando señal de GPS" to "Tarda más bajo techo o entre edificios altos."
+                s == StreetState.Loading -> "Buscando la calle" to null
+                s == StreetState.NoStreets && !online -> "Sin internet" to "Esta zona todavía no está guardada. El nombre sale cuando haya conexión."
+                s == StreetState.NoStreets -> "No se pudo cargar la calle" to "El servicio de mapas no contestó. Se vuelve a intentar solo."
+                s == StreetState.NotOnStreet -> "Fuera de una calle" to null
+                s == StreetState.Unnamed -> "Calle sin nombre" to "OpenStreetMap no tiene registrado cómo se llama."
+                else -> name.orEmpty() to null
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, color = if (name != null) colors.text else colors.secondaryText,
+                    // Un nombre largo se achica y ocupa dos renglones antes que cortarse.
+                    style = figureStyle(
+                        when {
+                            name == null -> 40.sp
+                            name.length <= 24 -> 76.sp
+                            name.length <= 32 -> 60.sp
+                            else -> 46.sp
+                        },
+                    ),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+                if (detail != null) Text(detail, color = colors.secondaryText, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!hasLocation) CivicButton("Permitir", onClick = askPermission, icon = Icons.Outlined.MyLocation)
+        }
+        // El mapa dibuja fuera de su marco: sin este recorte tapa el nombre de la calle.
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             OsmMap(
                 hasLocationPermission = hasLocation,
                 offlineFiles = offlineFiles,
-                onFixChanged = { hasFix = it },
+                dark = colors.isDark,
+                onFix = viewModel::onLocation,
                 modifier = Modifier.fillMaxSize(),
             )
-            // Capa transparente encima: toda la tarjeta abre la app de navegación.
-            Box(Modifier.fillMaxSize().clickable(onClick = onClick))
-            Row(
-                Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xCC0B0C0F)).padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Outlined.Navigation, null, tint = colors.accent, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text("Navegación", color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        when {
-                            !hasLocation -> "Sin permiso de ubicación"
-                            !hasFix -> "Buscando GPS…"
-                            else -> "Te sigo · toca para abrir"
-                        },
-                        color = colors.secondaryText, fontSize = 14.sp,
-                    )
-                }
+            if (!online && offlineFiles.isEmpty()) {
+                Text(
+                    "Sin internet: sólo se ve lo que ya habías recorrido", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp).clip(RoundedCornerShape(8.dp))
+                        .background(MapLabel).padding(horizontal = 14.dp, vertical = 8.dp),
+                )
             }
             Text(
-                mode.label + " · © OpenStreetMap",
-                color = Color.White.copy(alpha = 0.75f), fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomEnd).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+                "© OpenStreetMap contributors", color = Color.White, fontSize = 15.sp,
+                modifier = Modifier.align(Alignment.BottomEnd).background(MapLabel).padding(horizontal = 8.dp, vertical = 3.dp),
             )
         }
     }
+}
+
+private val MapLabel = Color(0xCC0B0C0F)
+
+private fun hasInternet(context: Context): Boolean {
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    return runCatching {
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(false)
 }
 
 private fun hasLocationPermission(context: Context) =
@@ -150,7 +188,8 @@ private fun hasLocationPermission(context: Context) =
 private fun OsmMap(
     hasLocationPermission: Boolean,
     offlineFiles: List<File>,
-    onFixChanged: (Boolean) -> Unit,
+    dark: Boolean,
+    onFix: (Location?) -> Unit,
     modifier: Modifier,
 ) {
     val context = LocalContext.current
@@ -164,7 +203,7 @@ private fun OsmMap(
                 setTileSource(XYTileSource("mbtiles", 0, 19, 256, ".png", arrayOf()))
                 setUseDataConnection(false)
             } else {
-                setTileSource(TileSourceFactory.MAPNIK)
+                setTileSource(OSM_TILES)
             }
             setMultiTouchControls(false)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
@@ -174,6 +213,11 @@ private fun OsmMap(
             controller.setZoom(START_ZOOM)
             controller.setCenter(DEFAULT_CENTER)
         }
+    }
+    // De noche el mapa se oscurece para no deslumbrar.
+    LaunchedEffect(dark) {
+        mapView.overlayManager.tilesOverlay.setColorFilter(if (dark) NIGHT_FILTER else null)
+        mapView.invalidate()
     }
     var overlay by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
 
@@ -192,11 +236,11 @@ private fun OsmMap(
             mapView.overlays.add(o)
             overlay = o
         }
-        // Cada 2 s: ¿hay posición? y zoom según la velocidad real del GPS
+        // Cada segundo: ¿hay posición? y zoom según la velocidad real del GPS
         // (sin GPS no hay marcador ni se inventa la velocidad).
         while (true) {
             val fix = overlay?.lastFix
-            onFixChanged(fix != null)
+            onFix(fix)
             if (fix != null) {
                 val target = MapFollow.zoomForSpeed(if (fix.hasSpeed()) fix.speed * 3.6 else null)
                 if (MapFollow.shouldChangeZoom(mapView.zoomLevelDouble, target)) {
@@ -206,7 +250,7 @@ private fun OsmMap(
                 // Si el mapa se movió por algo, vuelve a seguirte.
                 if (overlay?.isFollowLocationEnabled == false) overlay?.enableFollowLocation()
             }
-            delay(2_000)
+            delay(1_000)
         }
     }
 
@@ -239,7 +283,7 @@ private fun OsmMap(
 
 private fun configureOsmdroid(context: Context) {
     val config = Configuration.getInstance()
-    config.userAgentValue = context.packageName
+    config.userAgentValue = OSM_USER_AGENT
     val base = File(context.filesDir, "osmdroid")
     config.osmdroidBasePath = base
     config.osmdroidTileCache = File(base, "tiles")
@@ -339,6 +383,28 @@ private fun dotBitmap(density: Float): Bitmap {
     c.drawCircle(r, r, r - 4 * density, paint)
     return bmp
 }
+
+/** Dirección oficial de los mosaicos, según la política de uso de OpenStreetMap. */
+private val OSM_TILES = XYTileSource(
+    "Mapnik", 0, 19, 256, ".png", arrayOf("https://tile.openstreetmap.org/"), "© OpenStreetMap contributors",
+)
+
+/** Mapa de noche: casi sin color, invertido y un poco azul, para que resalten las calles y la flecha. */
+private val NIGHT_FILTER = ColorMatrixColorFilter(
+    ColorMatrix().apply {
+        setSaturation(0.25f)
+        postConcat(
+            ColorMatrix(
+                floatArrayOf(
+                    -1.05f, 0f, 0f, 0f, 275f,
+                    0f, -1.05f, 0f, 0f, 283f,
+                    0f, 0f, -1.05f, 0f, 296f,
+                    0f, 0f, 0f, 1f, 0f,
+                ),
+            ),
+        )
+    },
+)
 
 /** Zoom inicial sin GPS (vista del pueblo). */
 private const val START_ZOOM = 15.0

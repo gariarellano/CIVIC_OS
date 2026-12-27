@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.13.0] — 2026-12-26
+### Añadido
+- Datos reales de tu Civic: posición de la palanca (P, R, N, D, D3, 2 y 1), freno, aire acondicionado y
+  temperatura del aceite de la transmisión.
+- Códigos de las bolsas de aire. Dicen si la falla está presente o sólo guardada, bajan el puntaje de salud y
+  no se confunden con el Check Engine. Si el módulo no contesta se avisa, nunca dice «sin códigos».
+- Kilometraje que avanza solo: capturas una vez el del tablero y se le suma el contador del auto, aunque la app
+  esté apagada. Si el contador se reinicia te lo pide otra vez.
+- Mapa: tu ubicación y el nombre de la calle en letra grande. Usa OpenStreetMap, sin servicios de Google ni cuenta. Lo ya
+  recorrido queda guardado y sirve sin internet. No da rutas.
+- Ajustes → Modo técnico: un interruptor que muestra u oculta el simulador, el Laboratorio Honda, el registro de
+  comunicación y los datos de investigación.
+### Cambiado
+- Diseño nuevo. Un arco de RPM cruza la pantalla, la gasolina es un tanque completo y Sport cambia la luz de toda
+  la cabina a rojo. Criterios en `docs/DISENO.md`.
+- La app nueva empieza esperando el escáner, ya no con el simulador. Al apagar el Modo técnico se deja el simulador.
+- Códigos, batería, viajes y conexión hablan en palabras normales, sin números de PID ni siglas.
+### Corregido
+- La temperatura de la transmisión se leía del byte equivocado y de un módulo que no contesta.
+- El escáner pierde partes de las respuestas largas: ahora se aprovecha lo que sí llegó.
+
 ## [0.12.1] — 2026-12-21
 ### Cambiado
 - Inicio: la tarjeta del mapa se cambió por la gasolina en grande, con el tanque que se llena y se mueve,

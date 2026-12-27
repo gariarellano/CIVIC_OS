@@ -1,243 +1,195 @@
 package com.civicos.feature.health
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.DeviceThermostat
-import androidx.compose.material.icons.outlined.ReportProblem
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.civicos.core.designsystem.CardShape
 import com.civicos.core.designsystem.CivicButton
-import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
-import com.civicos.core.designsystem.LinearMeter
+import com.civicos.core.designsystem.StatusPill
+import com.civicos.core.designsystem.SweepArch
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.HealthScore
+import com.civicos.core.model.HondaReading
 import com.civicos.core.model.MaintenanceLevel
-import com.civicos.core.model.Severity
+import com.civicos.core.model.ModuleReadStatus
 import com.civicos.core.model.UnitFormatter
+import com.civicos.core.model.WarningEvaluator
 import com.civicos.feature.shell.HealthTab
 import com.civicos.feature.shell.VehicleUiState
 
 /**
- * Resumen de Salud del auto: un puntaje de 0 a 100 y cuatro tarjetas que llevan
- * a su pestaña. Sólo usa datos que Civic OS ya tiene; lo que falta sale N/D.
+ * Resumen de Salud del auto: el puntaje a la izquierda y, a la derecha, un renglón por
+ * sistema que lleva a su pestaña. Sólo usa datos reales de la fuente; lo que falta sale N/D.
  */
 @Composable
 fun HealthSummaryScreen(state: VehicleUiState, onOpenTab: (HealthTab) -> Unit) {
     val colors = CivicTheme.colors
     val s = state.snapshot
-    val units = state.preferences.units
+    val temp = state.preferences.units.temperature
     val charging = BatteryHealthEvaluator.assess(s.batteryVoltage, s.engineRunning)
-    val score = HealthScore.evaluate(s, state.warnings, charging, state.nextService?.level)
+    val dtc = state.lastDtc?.takeIf { it.source == s.source }
+    val airbag = dtc?.airbagCodes.orEmpty()
+    val score = HealthScore.evaluate(s, state.warnings, charging, state.nextService?.level, airbagCodes = airbag.size)
     val scoreColor = if (score.value == null) colors.secondaryText else colors.severity(score.level)
 
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        CivicCard(Modifier.width(350.dp).fillMaxHeight(), padding = 20.dp) {
-            Text("SALUD DEL AUTO", color = colors.secondaryText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp)
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.size(220.dp).align(Alignment.CenterHorizontally), contentAlignment = Alignment.Center) {
-                ScoreRing(score.value, scoreColor, Modifier.fillMaxSize())
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(score.value?.toString() ?: UnitFormatter.NOT_AVAILABLE, color = colors.text, fontSize = 72.sp, fontWeight = FontWeight.Black)
-                    Text(score.label, color = scoreColor, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            val summary = when {
-                score.value == null -> "Conecta el OBD2 o activa el simulador para calcular el puntaje."
-                score.reasons.isEmpty() -> "Sin alertas, códigos ni servicios pendientes."
-                else -> score.reasons.take(3).joinToString("\n")
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Column(Modifier.width(360.dp).fillMaxHeight()) {
+            Box(Modifier.fillMaxWidth().height(180.dp)) {
+                SweepArch(
+                    fraction = score.value?.let { it / 100f }, marks = emptyList(), color = scoreColor, segments = 40, thickness = 0.6f,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Text(
+                    score.value?.toString() ?: UnitFormatter.NOT_AVAILABLE,
+                    color = if (score.value == null) colors.secondaryText else colors.text,
+                    style = figureStyle(if (score.value == null) 72.sp else 108.sp),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
             Text(
-                summary, color = colors.secondaryText, fontSize = 18.sp, textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                score.label, color = scoreColor, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
+            Spacer(Modifier.height(14.dp))
+            val reasons = when {
+                score.value == null -> listOf("Conecta el escáner para calcular el puntaje.")
+                score.reasons.isEmpty() -> listOfNotNull(
+                    "Sin alertas en lo que reporta el motor.",
+                    // El puntaje no incluye lo que todavía no se lee.
+                    "Falta revisar las bolsas de aire: toca Revisar códigos.".takeIf { dtc?.airbagStatus != ModuleReadStatus.OK },
+                )
+                else -> score.reasons.take(3)
+            }
+            reasons.forEach {
+                Text(it, color = colors.text, fontSize = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 3.dp))
+            }
             Spacer(Modifier.weight(1f))
             if (s.source.isSimulated) {
-                Text("DATOS SIMULADOS", color = colors.warning, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.CenterHorizontally))
-                Spacer(Modifier.height(6.dp))
+                StatusPill("DATOS SIMULADOS", colors.warning)
+                Spacer(Modifier.height(10.dp))
             }
-            CivicButton("Ver códigos de falla", onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.fillMaxWidth())
+            CivicButton("Revisar códigos", onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.fillMaxWidth())
         }
 
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Alertas y códigos
-                val codes = s.reportedDtcCount
-                val alertCount = state.warnings.size
-                SummaryCard(
-                    "Alertas", Icons.Outlined.ReportProblem,
-                    status = if (alertCount == 0 && (codes ?: 0) == 0) "Todo bien" else "Revisar",
-                    statusColor = if (alertCount == 0 && (codes ?: 0) == 0) colors.success else colors.warning,
-                    onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.weight(1f),
-                ) {
-                    BigValue(if (alertCount == 0) "Sin alertas" else "$alertCount alerta(s)")
-                    Text(
-                        "Códigos reportados por la ECU: " + (codes?.toString() ?: UnitFormatter.NOT_AVAILABLE),
-                        color = colors.secondaryText, fontSize = 17.sp,
-                    )
-                    state.warnings.take(2).forEach { w ->
-                        Text("• ${w.label}", color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                // Batería
-                val v = s.batteryVoltage
-                SummaryCard(
-                    "Batería", Icons.Outlined.BatteryChargingFull,
-                    status = when {
-                        v == null -> "N/D"
-                        charging.severity == Severity.DANGER -> "Falla"
-                        charging.severity == Severity.WARNING -> "Revisar"
-                        else -> "Normal"
-                    },
-                    statusColor = if (v == null) colors.secondaryText else colors.severity(charging.severity),
-                    onClick = { onOpenTab(HealthTab.BATTERY) }, modifier = Modifier.weight(1f),
-                ) {
-                    BigValue(UnitFormatter.voltage(v), color = if (v == null) colors.secondaryText else colors.severity(charging.severity))
-                    Text(charging.label, color = colors.text, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val b = state.battery
-                    Text(
-                        "Mín. ${UnitFormatter.voltage(b.minVoltage)} · máx. ${UnitFormatter.voltage(b.maxVoltage)}",
-                        color = colors.secondaryText, fontSize = 17.sp,
-                    )
-                }
+        Column(Modifier.weight(1f).fillMaxHeight().clip(CardShape).background(colors.card)) {
+            // Motor: Check Engine
+            val codes = s.reportedDtcCount
+            SystemRow(
+                "Motor", "Check Engine",
+                value = when (s.checkEngineOn) {
+                    true -> if (codes != null && codes > 0) "Encendido, $codes ${if (codes == 1) "código" else "códigos"}" else "Encendido"
+                    false -> "Apagado"
+                    null -> UnitFormatter.NOT_AVAILABLE
+                },
+                color = when (s.checkEngineOn) { true -> colors.danger; false -> colors.success; null -> colors.secondaryText },
+            ) { onOpenTab(HealthTab.CODES) }
+            RowDivider()
+            // Bolsas de aire
+            val (airbagText, airbagColor) = when {
+                airbag.any { it.activeNow == true } -> "Falla presente" to colors.danger
+                airbag.isNotEmpty() -> "Código guardado" to colors.warning
+                dtc == null || dtc.airbagStatus == ModuleReadStatus.NOT_READ -> "Sin revisar" to colors.secondaryText
+                dtc.airbagStatus == ModuleReadStatus.OK -> "Sin códigos" to colors.success
+                else -> "No se pudo leer" to colors.warning
             }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Mantenimiento
-                val next = state.nextService
-                val tint = when (next?.level) {
+            SystemRow("Bolsas de aire", airbag.firstOrNull()?.displayCode ?: "Sistema SRS", airbagText, airbagColor) { onOpenTab(HealthTab.CODES) }
+            RowDivider()
+            // Batería
+            val v = s.batteryVoltage
+            SystemRow(
+                "Batería", if (v == null) "Sistema de carga" else charging.label, UnitFormatter.voltage(v),
+                if (v == null) colors.secondaryText else colors.severity(charging.severity),
+            ) { onOpenTab(HealthTab.BATTERY) }
+            RowDivider()
+            // Temperaturas
+            Row(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val coolant = s.coolantTempC
+                TempTile(
+                    "Motor", UnitFormatter.temperature(coolant, temp),
+                    if (coolant != null && coolant >= WarningEvaluator.OVERHEAT_C) colors.danger else colors.text,
+                )
+                TempTile(s.agedReadings[HondaReading.TRANSMISSION_TEMP]?.let { "Transmisión, hace $it s" } ?: "Transmisión", UnitFormatter.temperature(s.transmissionTempC, temp))
+                TempTile("Admisión", UnitFormatter.temperature(s.intakeAirTempC, temp))
+                TempTile("Exterior", UnitFormatter.temperature(s.outsideTempC, temp))
+            }
+            RowDivider()
+            // Mantenimiento
+            val next = state.nextService
+            SystemRow(
+                "Mantenimiento", next?.item?.label ?: "Captura tu último servicio para recibir avisos",
+                when (next?.level) {
+                    MaintenanceLevel.DUE -> "Ya toca"
+                    MaintenanceLevel.SOON -> "Pronto"
+                    MaintenanceLevel.OK -> "Al día"
+                    else -> "Sin registros"
+                },
+                when (next?.level) {
                     MaintenanceLevel.DUE -> colors.danger
                     MaintenanceLevel.SOON -> colors.warning
                     MaintenanceLevel.OK -> colors.success
                     else -> colors.secondaryText
-                }
-                SummaryCard(
-                    "Mantenimiento", Icons.Outlined.Build,
-                    status = when (next?.level) {
-                        MaintenanceLevel.DUE -> "Ya toca"
-                        MaintenanceLevel.SOON -> "Pronto"
-                        MaintenanceLevel.OK -> "Al día"
-                        else -> "Sin registros"
-                    },
-                    statusColor = tint,
-                    onClick = { onOpenTab(HealthTab.MAINTENANCE) }, modifier = Modifier.weight(1f),
-                ) {
-                    if (next == null) {
-                        BigValue("Sin registros", color = colors.secondaryText)
-                        Text("Captura tu último servicio para recibir avisos.", color = colors.secondaryText, fontSize = 17.sp)
-                    } else {
-                        Text(next.item.label, color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(next.reminderText(), color = colors.secondaryText, fontSize = 17.sp, maxLines = 2)
-                        Spacer(Modifier.height(4.dp))
-                        LinearMeter(next.usedFraction?.toFloat(), tint, height = 8.dp)
-                    }
-                }
-                // Temperaturas
-                val temp = units.temperature
-                SummaryCard(
-                    "Temperaturas", Icons.Outlined.DeviceThermostat,
-                    status = if (s.coolantTempC == null) "N/D" else if ((s.coolantTempC ?: 0.0) >= 105) "Alta" else "Normal",
-                    statusColor = when {
-                        s.coolantTempC == null -> colors.secondaryText
-                        (s.coolantTempC ?: 0.0) >= 105 -> colors.danger
-                        else -> colors.success
-                    },
-                    onClick = { onOpenTab(HealthTab.CODES) }, modifier = Modifier.weight(1f),
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TempTile("Motor", UnitFormatter.temperature(s.coolantTempC, temp), Modifier.weight(1f))
-                        TempTile("Admisión", UnitFormatter.temperature(s.intakeAirTempC, temp), Modifier.weight(1f))
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TempTile("Aceite", UnitFormatter.temperature(s.oilTempC, temp), Modifier.weight(1f))
-                        TempTile("Exterior", UnitFormatter.temperature(s.outsideTempC, temp), Modifier.weight(1f))
-                    }
-                }
-            }
+                },
+            ) { onOpenTab(HealthTab.MAINTENANCE) }
         }
     }
 }
 
 @Composable
-private fun ScoreRing(value: Int?, color: Color, modifier: Modifier) {
-    val track = CivicTheme.colors.outline
-    val fraction by animateFloatAsState((value ?: 0) / 100f, tween(700), label = "score")
-    Canvas(modifier) {
-        val stroke = 18.dp.toPx()
-        val inset = stroke / 2
-        val arcSize = Size(size.width - stroke, size.height - stroke)
-        drawArc(track, -90f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-        if (value != null) {
-            drawArc(color, -90f, 360f * fraction, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-        }
-    }
-}
+private fun RowDivider() = HorizontalDivider(color = CivicTheme.colors.background, thickness = 2.dp)
 
 @Composable
-private fun SummaryCard(
-    title: String,
-    icon: ImageVector,
-    status: String,
-    statusColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+private fun ColumnScope.SystemRow(title: String, detail: String, value: String, color: Color, onClick: () -> Unit) {
     val colors = CivicTheme.colors
-    CivicCard(modifier.fillMaxHeight(), onClick = onClick, padding = 18.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = colors.secondaryText, modifier = Modifier.size(26.dp))
-            Spacer(Modifier.width(10.dp))
-            Text(title, color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.width(10.dp))
-            Text(status, color = statusColor, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+    Row(
+        Modifier.fillMaxWidth().weight(1f).clickable(onClick = onClick).padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = colors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(detail, color = colors.secondaryText, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+        Text(value, color = color, style = figureStyle(32.sp), maxLines = 1)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = colors.secondaryText, modifier = Modifier.padding(start = 10.dp).size(30.dp))
     }
 }
 
 @Composable
-private fun BigValue(text: String, color: Color = CivicTheme.colors.text) {
-    Text(text, color = color, fontSize = 40.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-}
-
-@Composable
-private fun TempTile(label: String, value: String, modifier: Modifier) {
+private fun RowScope.TempTile(label: String, value: String, color: Color = CivicTheme.colors.text) {
     val colors = CivicTheme.colors
-    Column(modifier) {
-        Text(label, color = colors.secondaryText, fontSize = 15.sp)
-        Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE) colors.secondaryText else colors.text, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    Column(Modifier.weight(1f)) {
+        Text(label, color = colors.secondaryText, fontSize = 17.sp, maxLines = 1)
+        Text(value, color = if (value == UnitFormatter.NOT_AVAILABLE) colors.secondaryText else color, style = figureStyle(32.sp), maxLines = 1)
     }
 }

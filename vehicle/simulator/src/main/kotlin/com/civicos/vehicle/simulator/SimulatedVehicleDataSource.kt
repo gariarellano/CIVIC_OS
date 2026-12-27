@@ -8,6 +8,7 @@ import com.civicos.core.model.FreezeFrameField
 import com.civicos.core.model.FreezeFrameResult
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DtcReadResult
+import com.civicos.core.model.ModuleReadStatus
 import com.civicos.core.model.TireReading
 import com.civicos.core.model.TpmsDataProvider
 import com.civicos.core.model.TpmsSourceType
@@ -82,11 +83,12 @@ class SimulatedVehicleDataSource(
         codes = _controls.value.injectedDtcs,
         source = type,
         timestampMs = clock(),
+        airbagStatus = ModuleReadStatus.OK,
     )
 
     /** Con códigos inyectados, la foto de la falla usa los valores simulados actuales. */
     override suspend fun readFreezeFrame(): FreezeFrameResult {
-        val code = _controls.value.injectedDtcs.firstOrNull()?.code
+        val code = _controls.value.engineDtcs.firstOrNull()?.code
             ?: return FreezeFrameResult(null, "No hay foto de falla (simulador sin códigos)")
         val s = _snapshot.value
         val values = buildMap {
@@ -104,7 +106,7 @@ class SimulatedVehicleDataSource(
     }
 
     override suspend fun clearTroubleCodes(confirmation: ClearCodesConfirmation): ClearCodesResult {
-        _controls.update { it.copy(injectedDtcs = emptyList()) }
+        _controls.update { it.copy(injectedDtcs = it.injectedDtcs - it.engineDtcs.toSet()) }
         return ClearCodesResult(true, "Códigos simulados borrados.", type, clock())
     }
 }

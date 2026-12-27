@@ -1,6 +1,8 @@
 package com.civicos.vehicle.obd
 
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.GearPosition
+import com.civicos.core.model.ModuleReadStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,12 +31,14 @@ class CivicEmulatorIntegrationTest {
     private var port = 0
 
     @Before
-    fun startEmulator() {
+    fun startEmulator() = launchEmulator("--sin-perdidas")
+
+    private fun launchEmulator(vararg extraArgs: String) {
         val script = findScript()
         val python = listOf("python3", "python").firstOrNull { works(it) }
         assumeTrue("Se necesita Python 3 y tools/emulador-civic para esta prueba", script != null && python != null)
         port = ServerSocket(0).use { it.localPort }
-        process = ProcessBuilder(python, "-I", script!!.absolutePath, "--puerto", "$port", "--host", "127.0.0.1", "--sin-consola", "--latencia", "5")
+        process = ProcessBuilder(python, "-I", script!!.absolutePath, "--puerto", "$port", "--host", "127.0.0.1", "--sin-consola", "--latencia", "5", *extraArgs)
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .start()
@@ -107,6 +111,34 @@ class CivicEmulatorIntegrationTest {
 
             // El sondeo normal también sigue recibiendo RPM.
             withTimeout(5_000) { source.snapshot.first { it.rpm != null && it.rpm!! > 500 } }
+        } finally {
+            source.stop()
+            scope.cancel()
+        }
+    }
+
+    /** Con las pérdidas del escáner real: 5 tramas como máximo y a veces sin la 21. */
+    @Test
+    fun `live Honda data and airbag code arrive through a lossy adapter`(): Unit = runBlocking {
+        stopEmulator()
+        launchEmulator("--escenario", "estacionado", "--palanca", "D3", "--aire")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val source = ObdVehicleDataSource(
+            transportFactory = { WifiTcpTransport("127.0.0.1", port) },
+            scope = scope,
+            config = ObdPollingConfig(fastIntervalMs = 20, autoReconnect = false),
+        )
+        try {
+            source.start()
+            val s = withTimeout(40_000) {
+                source.snapshot.first { it.gear != null && it.acOn != null && it.acPressureKpa != null && it.transmissionTempC != null && it.distanceSinceClearKm != null }
+            }
+            assertEquals(GearPosition.THIRD, s.gear)
+            assertEquals(true, s.acOn)
+            assertEquals(false, s.brakePressed)
+            val codes = source.readTroubleCodes()
+            assertEquals(ModuleReadStatus.OK, codes.airbagStatus)
+            assertEquals("B0002-13", codes.airbagCodes.single().displayCode)
         } finally {
             source.stop()
             scope.cancel()

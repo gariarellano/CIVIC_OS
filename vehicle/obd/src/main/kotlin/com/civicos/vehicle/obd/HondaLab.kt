@@ -175,7 +175,7 @@ object HondaSignalCatalog {
 
     val GEAR = HondaDid(
         0x2612, "Marcha actual",
-        "Valor crudo de la marcha en dos variantes. Hay que ver cuál cambia con la palanca antes de mostrarla.",
+        "Documentada en otros Civic, pero en el tuyo no cambió. La palanca se lee en el bloque 2221.",
         PCM_ROUTES, Evidence.MODEL_YEAR_SUPPORTED,
         listOf(
             BitSignal("gear_v2", "Marcha (variante 2, byte 44)", "", 352, 8, plausible = 0.0..255.0),
@@ -226,22 +226,29 @@ object HondaSignalCatalog {
         listOf(EcuRoute.FUNCTIONAL_11), Evidence.OBSERVED,
     )
 
-    val ATF_EXPERIMENTAL = HondaDid(
-        0x2201, "Transmisión: bloque 2201",
-        "En otras generaciones trae la temperatura del aceite de la transmisión (byte 26 − 40). " +
-            "Tu Civic contestó por 7E0 con un mensaje largo que el adaptador cortó.",
-        listOf(EcuRoute.PCM_11, EcuRoute.TCM_29), Evidence.EXPERIMENTAL,
-        listOf(BitSignal("atf_candidate", "Temp. ATF (candidato de otra generación)", "°C", 208, 8, add = -40.0, plausible = -40.0..160.0)),
+    /** Lo contesta la computadora del motor (0E); la dirección 1D no responde en este auto. */
+    val TRANSMISSION_TEMP = HondaDid(
+        0x2201, "Temperatura de la transmisión",
+        "Temperatura del aceite de la transmisión. En tu Civic subió de 30 a 54 °C al calentarse; " +
+            "falta compararla con otro medidor.",
+        listOf(EcuRoute.PCM_29), Evidence.OBSERVED,
+        listOf(BitSignal("atf", "Aceite de la transmisión", "°C", 208, 8, add = -40.0, plausible = -40.0..160.0)),
     )
-    val TCM_2221 = HondaDid(
-        0x2221, "Transmisión: bloque 2221", "Documentado en otras generaciones. Sólo datos crudos.",
-        listOf(EcuRoute.TCM_29), Evidence.EXPERIMENTAL,
+    val LEVER_BRAKE = HondaDid(
+        0x2221, "Palanca y freno",
+        "Posición de la palanca y pedal del freno. Probado en tu Civic con la llave en ON.",
+        listOf(EcuRoute.PCM_29), Evidence.OBSERVED,
+        listOf(
+            BitSignal("lever_main", "Palanca P/R/N/D (crudo)", "", 104, 8),
+            BitSignal("lever_low", "Palanca D3/2/1 (crudo)", "", 120, 8),
+            BitSignal("brake", "Freno pisado", "", 201, 1),
+        ),
     )
 
     /** En el orden en que se recomienda validarlos. */
     val all: List<HondaDid> = listOf(
         ODOMETER_RUNTIME, ALTERNATOR, AIR_FUEL, COMMANDED_RATIO, KNOCK, MISFIRES, MISFIRES_ALT, GEAR,
-        AC_PRESSURE, AIR_FUEL_MIX, BATTERY_DISTANCE, OBSERVED_2241, OBSERVED_2242, ATF_EXPERIMENTAL, TCM_2221,
+        AC_PRESSURE, AIR_FUEL_MIX, BATTERY_DISTANCE, OBSERVED_2241, OBSERVED_2242, TRANSMISSION_TEMP, LEVER_BRAKE,
     )
 
     fun byDid(did: Int): HondaDid? = all.firstOrNull { it.did == did }

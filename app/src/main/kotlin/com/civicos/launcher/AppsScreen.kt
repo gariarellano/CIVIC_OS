@@ -20,9 +20,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
-import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.HealthAndSafety
-import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,11 +34,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.civicos.core.designsystem.CivicTheme
 
 /** Atajo a una pantalla interna de Civic OS dentro del cajón de apps. */
-data class InternalTile(val label: String, val icon: ImageVector, val onClick: () -> Unit, val pending: Boolean = false)
+data class InternalTile(val label: String, val icon: ImageVector, val onClick: () -> Unit)
 
 /** Cajón con todas las aplicaciones instaladas (función de launcher). */
 @Composable
@@ -48,17 +47,13 @@ fun AppsScreen(
     viewModel: LauncherViewModel,
     onOpenDiagnostics: () -> Unit,
     onOpenObd: () -> Unit,
-    onOpenDeveloper: () -> Unit,
-    onOpenAssistant: () -> Unit,
 ) {
     val colors = CivicTheme.colors
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshApps() }
     val internal = listOf(
         InternalTile("Diagnóstico", Icons.Outlined.HealthAndSafety, onOpenDiagnostics),
-        InternalTile("Conexión OBD2", Icons.Outlined.Bluetooth, onOpenObd),
-        InternalTile("Simulador", Icons.Outlined.DeveloperMode, onOpenDeveloper),
-        InternalTile("CIVIC AI", Icons.Outlined.SmartToy, onOpenAssistant, pending = true),
+        InternalTile("Conexión con el auto", Icons.Outlined.Bluetooth, onOpenObd),
     )
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 150.dp),
@@ -68,17 +63,17 @@ fun AppsScreen(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Text("Civic OS", color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
+            Text("Civic OS", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 4.dp))
         }
         items(internal, key = { "internal-" + it.label }) { tile ->
-            Tile(label = tile.label + if (tile.pending) " (pendiente)" else "", onClick = tile.onClick) {
-                Box(Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(colors.primary.copy(alpha = if (tile.pending) 0.08f else 0.18f)), contentAlignment = Alignment.Center) {
-                    Icon(tile.icon, null, tint = if (tile.pending) colors.secondaryText else colors.primary, modifier = Modifier.size(46.dp))
+            Tile(label = tile.label, onClick = tile.onClick) {
+                Box(Modifier.size(80.dp).clip(RoundedCornerShape(20.dp)).background(colors.cardElevated), contentAlignment = Alignment.Center) {
+                    Icon(tile.icon, null, tint = colors.primary, modifier = Modifier.size(46.dp))
                 }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Text("Aplicaciones instaladas (${apps.size})", color = colors.secondaryText, fontSize = 18.sp, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+            Text("Tus aplicaciones", color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
         }
         items(apps, key = { it.key }) { app ->
             Tile(label = app.label, onClick = { viewModel.launch(app) }) {
@@ -97,7 +92,7 @@ fun AppsScreen(
 private fun Tile(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val colors = CivicTheme.colors
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.card).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.card).clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         icon()

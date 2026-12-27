@@ -1,16 +1,20 @@
 package com.civicos.data
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import com.civicos.core.common.ApplicationScope
 import com.civicos.core.database.MaintenanceDao
 import com.civicos.core.database.MaintenanceIntervalEntity
 import com.civicos.core.database.MaintenanceRecordEntity
 import com.civicos.core.database.TripDao
+import com.civicos.core.model.CounterOdometer
 import com.civicos.core.model.MaintenanceEvaluator
 import com.civicos.core.model.MaintenanceInterval
 import com.civicos.core.model.MaintenanceItem
@@ -18,6 +22,9 @@ import com.civicos.core.model.MaintenanceRecord
 import com.civicos.core.model.MaintenanceStatus
 import com.civicos.core.model.OdometerCalculator
 import com.civicos.core.model.SevereUseDetector
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -34,21 +41,20 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /** Kilometraje calculado. [km] es null hasta que el usuario captura el del tablero. */
 data class OdometerState(
     val km: Double? = null,
     /** Momento en que se capturó o corrigió el kilometraje. */
     val baseSetAtMs: Long? = null,
+    /** El contador del auto se reinició: hay que volver a capturar el tablero. */
+    val needsConfirmation: Boolean = false,
 )
 
 /**
- * Control de mantenimiento: kilometraje (capturado + km reales del OBD2),
+ * Control de mantenimiento: kilometraje (capturado + avance del contador del auto, o los km
+ * de los viajes mientras el auto no haya dado ese contador),
  * intervalos editables, servicios hechos y aviso al arrancar.
  *
  * Los viajes del simulador nunca suman km al kilometraje real.
@@ -68,15 +74,36 @@ class MaintenanceRepository @Inject constructor(
         val baseAtMs = longPreferencesKey("odometer_base_at_ms")
         val offsetKm = doublePreferencesKey("odometer_offset_km")
         val hotSeconds = longPreferencesKey("oil_hot_seconds")
+        val anchorKm = doublePreferencesKey("odometer_anchor_km")
+        val anchorCounter = intPreferencesKey("odometer_anchor_counter")
+        val lastCounter = intPreferencesKey("odometer_last_counter")
+        val confirm = booleanPreferencesKey("odometer_needs_confirmation")
     }
 
-    private data class OdometerBase(val km: Double?, val atMs: Long, val offsetKm: Double)
+    private fun Preferences.counterOdometer(): CounterOdometer? {
+        val km = this[Keys.anchorKm] ?: return null
+        val anchor = this[Keys.anchorCounter] ?: return null
+        return CounterOdometer(km, anchor, this[Keys.lastCounter] ?: anchor, this[Keys.confirm] ?: false)
+    }
+
+    private fun MutablePreferences.setCounter(value: CounterOdometer?) {
+        if (value == null) {
+            listOf(Keys.anchorKm, Keys.anchorCounter, Keys.lastCounter, Keys.confirm).forEach { remove(it) }
+        } else {
+            this[Keys.anchorKm] = value.anchorKm
+            this[Keys.anchorCounter] = value.anchorCounter
+            this[Keys.lastCounter] = value.lastCounter
+            this[Keys.confirm] = value.needsConfirmation
+        }
+    }
+
+    private data class OdometerBase(val km: Double?, val atMs: Long, val offsetKm: Double, val counter: CounterOdometer?)
 
     private val prefs: Flow<Preferences> = dataStore.data
         .catch { e -> if (e is IOException) emit(emptyPreferences()) else throw e }
 
     private val base: Flow<OdometerBase> = prefs.map {
-        OdometerBase(it[Keys.baseKm], it[Keys.baseAtMs] ?: 0L, it[Keys.offsetKm] ?: 0.0)
+        OdometerBase(it[Keys.baseKm], it[Keys.baseAtMs] ?: 0L, it[Keys.offsetKm] ?: 0.0, it.counterOdometer())
     }.distinctUntilChanged()
 
     /** Km del viaje real en curso (0 si no hay o si es simulado). */
@@ -86,7 +113,12 @@ class MaintenanceRepository @Inject constructor(
 
     val odometer: StateFlow<OdometerState> = base.flatMapLatest { b ->
         combine(tripDao.observeRealKmSince(b.atMs), currentRealTripKm) { saved, current ->
-            OdometerState(OdometerCalculator.current(b.km, saved, current, b.offsetKm), b.km?.let { b.atMs })
+            val byTrips = OdometerCalculator.current(b.km, saved, current, b.offsetKm)
+            OdometerState(
+                km = if (byTrips == null) null else b.counter?.km ?: byTrips,
+                baseSetAtMs = b.km?.let { b.atMs },
+                needsConfirmation = b.counter?.needsConfirmation == true,
+            )
         }
     }.stateIn(scope, SharingStarted.Eagerly, OdometerState())
 
@@ -153,6 +185,33 @@ class MaintenanceRepository @Inject constructor(
     init {
         watchEngineStart()
         trackHotEngine()
+        trackDistanceCounter()
+    }
+
+    /** Sigue el contador de km del auto, incluso lo que avanzó con Civic OS apagado. */
+    private fun trackDistanceCounter() {
+        scope.launch {
+            combine(vehicle.snapshot, base.map { it.km != null && it.counter == null }.distinctUntilChanged()) { s, unanchored ->
+                s.distanceSinceClearKm?.takeIf { s.source.isReal } to unanchored
+            }.distinctUntilChanged().collect { (counter, _) ->
+                if (counter == null || vehicle.snapshot.value.isStale(System.currentTimeMillis())) return@collect
+                // Los km por viajes sólo se usan para empezar si se capturó sin conexión.
+                val b = base.first()
+                val saved = tripDao.observeRealKmSince(b.atMs).first()
+                val byTrips = OdometerCalculator.current(b.km, saved, currentRealTripKm.first(), b.offsetKm)
+                dataStore.edit { p ->
+                    if (p[Keys.baseKm] == null || p[Keys.baseAtMs] != b.atMs) return@edit
+                    val previous = p.counterOdometer()
+                    p.setCounter(
+                        when {
+                            previous != null -> previous.onReading(counter)
+                            byTrips != null && counter < CounterOdometer.SATURATED -> CounterOdometer(byTrips, counter)
+                            else -> null
+                        },
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -214,6 +273,12 @@ class MaintenanceRepository @Inject constructor(
                 it[Keys.baseKm] = km
                 it[Keys.baseAtMs] = System.currentTimeMillis()
                 it[Keys.offsetKm] = offset
+                val s = vehicle.snapshot.value
+                // Una lectura vieja sumaría de más: sin conexión, el contador se toma en la siguiente lectura.
+                val counter = s.distanceSinceClearKm?.takeIf { c ->
+                    s.source.isReal && !s.isStale(System.currentTimeMillis()) && c < CounterOdometer.SATURATED
+                }
+                it.setCounter(counter?.let { c -> CounterOdometer(km, c) })
             }
         }
     }

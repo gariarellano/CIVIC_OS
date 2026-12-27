@@ -30,9 +30,9 @@ object HondaEnhancedCatalog {
         label = "Temperatura del aceite de la transmisión (ATF)",
         did = 0x2201,
         unit = "°C",
-        formula = "A - 40",
-        sourceNote = "Reportado por VCMTUNER para Honda recientes (confirmado en Odyssey 2022). Sin confirmar en el Civic 2013.",
-        decode = { data -> data.firstOrNull()?.let { it - 40.0 } },
+        formula = "byte 26 - 40",
+        sourceNote = "Visto en tu Civic 2013 (subió de 30 a 54 °C). Falta compararlo con otro medidor.",
+        decode = { data -> data.getOrNull(26)?.let { it - 40.0 } },
     )
 
     val candidates: List<EnhancedPid> = listOf(ATF_TEMP)

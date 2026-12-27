@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,17 +50,17 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
                 SectionTitle("Voltaje actual")
                 Spacer(Modifier.height(6.dp))
                 MetricTile(
-                    label = if (s.controlModuleVoltage != null) "Módulo de control (0142)" else if (s.adapterVoltage != null) "Adaptador ELM327 (ATRV)" else "Sin lectura",
+                    label = if (s.controlModuleVoltage != null) "Medido por el auto" else if (s.adapterVoltage != null) "Medido por el escáner" else "Sin lectura",
                     value = UnitFormatter.decimal(voltage, 2), unit = "V",
                     valueColor = if (voltage == null) colors.secondaryText else colors.severity(assessment.severity),
                 )
                 Spacer(Modifier.height(8.dp))
-                StatusPill(assessment.label.uppercase(), colors.severity(assessment.severity))
+                StatusPill(assessment.label, colors.severity(assessment.severity))
                 if (assessment == ChargingAssessment.CHARGING_VARIABLE_LOW) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "El Civic 2013 usa carga variable: con poca demanda eléctrica el alternador puede mantener ~12.5 V con el motor encendido. No se considera falla.",
-                        style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                        style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                     )
                 }
             }
@@ -73,7 +72,7 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
                 Text("Mínimo en arranque: ${UnitFormatter.voltage(stats.crankingMinVoltage)}", color = colors.text, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     stats.crankingCapturedAtMs?.let { "Capturado ${TimeFormat.relative(it, state.nowMs)}" }
-                        ?: "Con un ELM327 la frecuencia de muestreo puede no capturar el valle real del arranque.",
+                        ?: "El valor más bajo del arranque puede escaparse entre lecturas.",
                     style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
                 )
             }
@@ -88,10 +87,10 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
         }
 
         CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Historial de voltaje · 24 h")
+            SectionTitle("Voltaje de las últimas 24 horas")
             Spacer(Modifier.height(8.dp))
             if (history.size < 2) {
-                Text("Aún no hay suficientes muestras (se guarda una cada 15 s).", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
+                Text("La gráfica aparece después de unos segundos con el auto conectado.", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
             } else {
                 LineChart(
                     history.map { it.voltage.toFloat() }, Modifier.fillMaxWidth().height(160.dp),
@@ -99,8 +98,8 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
                     thresholds = listOf(alertThreshold.toFloat() to colors.danger, 15f to colors.danger, 13.2f to colors.success),
                 )
                 Text(
-                    "${history.size} muestras · desde ${TimeFormat.dateTime(history.first().timestampMs)}" +
-                        if (history.any { it.simulated }) " · incluye datos SIMULADOS" else "",
+                    "Desde ${TimeFormat.dateTime(history.first().timestampMs)}" +
+                        if (history.any { it.simulated }) ". Incluye DATOS SIMULADOS" else "",
                     style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
                 Text(
@@ -108,19 +107,6 @@ fun BatteryScreen(state: VehicleUiState, viewModel: BatteryViewModel = hiltViewM
                     style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
             }
-        }
-
-        CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Mediciones avanzadas") { StatusPill("PENDIENTE", colors.secondaryText) }
-            Spacer(Modifier.height(6.dp))
-            listOf("Corriente de carga", "Corriente de descarga", "Temperatura de batería", "Estado de carga estimado").forEach {
-                Text("$it: N/D", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
-            }
-            Spacer(Modifier.height(6.dp))
-            InfoBanner(
-                "Requieren un sensor dedicado (shunt de corriente o monitor de batería BLE). La interfaz BatterySensorProvider ya está preparada.",
-                colors.primary, Icons.Outlined.Info,
-            )
         }
     }
 }

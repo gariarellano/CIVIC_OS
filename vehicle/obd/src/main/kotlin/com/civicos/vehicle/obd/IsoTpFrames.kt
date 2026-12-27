@@ -20,6 +20,55 @@ object IsoTpFrames {
     private val line29 = Regex("^18DAF1([0-9A-F]{2})([0-9A-F]+)$")
     private val line11 = Regex("^(7E[89A-F])([0-9A-F]+)$")
 
+    /**
+     * Mensaje al que le pueden faltar tramas. Cada byte está en su lugar real,
+     * calculado con el número de trama; los que no llegaron son null.
+     */
+    class SparseMessage(val expected: Int, private val bytes: Array<Int?>) {
+        fun byteAt(index: Int): Int? = bytes.getOrNull(index)
+        val complete: Boolean get() = bytes.all { it != null }
+    }
+
+    /**
+     * Arma la respuesta de una sola ECU ([sender], p. ej. "0E") aunque el
+     * escáner haya perdido tramas. Exige la primera trama (trae el largo) y
+     * números de trama siempre crecientes; si algo no cuadra devuelve null.
+     */
+    fun assembleSparse(lines: List<String>, sender: String): SparseMessage? {
+        val frames = lines.mapNotNull { raw ->
+            val m = line29.matchEntire(raw.replace(" ", "").uppercase()) ?: return@mapNotNull null
+            if (m.groupValues[1] != sender) null else Elm327ResponseParser.hexToBytes(m.groupValues[2])
+        }
+        val first = frames.firstOrNull() ?: return null
+        when (first[0] shr 4) {
+            0x0 -> {
+                val length = first[0] and 0x0F
+                if (length == 0 || frames.size != 1) return null
+                return SparseMessage(length, Array(length) { first.getOrNull(it + 1) })
+            }
+            0x1 -> {
+                if (first.size < 8) return null
+                val length = ((first[0] and 0x0F) shl 8) or first[1]
+                // Con más de 15 tramas el número se repite y ya no se sabe cuál es cuál.
+                if (length <= 7 || length > 6 + 15 * 7) return null
+                val out = arrayOfNulls<Int>(length)
+                for (i in 0 until 6) out[i] = first[i + 2]
+                var last = 0
+                for (frame in frames.drop(1)) {
+                    val sequence = frame[0] and 0x0F
+                    if (frame[0] shr 4 != 0x2 || sequence <= last) return null
+                    last = sequence
+                    for (i in 1 until frame.size) {
+                        val position = 6 + (sequence - 1) * 7 + (i - 1)
+                        if (position < length) out[position] = frame[i]
+                    }
+                }
+                return SparseMessage(length, out)
+            }
+            else -> return null
+        }
+    }
+
     /** Devuelve null si las líneas no parecen tramas con encabezado. */
     fun assemble(lines: List<String>): Assembly? {
         val frames = lines.mapNotNull { raw ->

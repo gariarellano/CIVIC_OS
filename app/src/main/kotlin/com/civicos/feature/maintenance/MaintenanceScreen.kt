@@ -43,6 +43,7 @@ import com.civicos.core.designsystem.InfoBanner
 import com.civicos.core.designsystem.LinearMeter
 import com.civicos.core.designsystem.SectionTitle
 import com.civicos.core.designsystem.StatusPill
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.MaintenanceItem
 import com.civicos.core.model.MaintenanceLevel
 import com.civicos.core.model.MaintenanceRecord
@@ -68,14 +69,18 @@ fun MaintenanceScreen(state: VehicleUiState, viewModel: MaintenanceViewModel = h
                 Column(Modifier.weight(1f)) {
                     Text("Kilometraje", color = colors.secondaryText, fontSize = 16.sp)
                     Text(
-                        odometer.km?.let { formatKm(it) } ?: "Sin capturar",
+                        odometer.km?.let { "Unos ${formatKm(it)}" } ?: "Sin capturar",
                         color = if (odometer.km == null) colors.secondaryText else colors.text,
-                        fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
+                        style = figureStyle(38.sp),
                     )
                     Text(
-                        if (odometer.km == null) "Captura los km del tablero para que los avisos cuenten por kilometraje."
-                        else "Suma los km de cada viaje con el OBD2. Si el adaptador se desconecta, esos km no se cuentan: corrígelo cuando no coincida con el tablero.",
-                        color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
+                        when {
+                            odometer.km == null -> "Captura los km del tablero para que los avisos cuenten por kilometraje."
+                            odometer.needsConfirmation ->
+                                "El contador del auto se reinició, por ejemplo al cambiar la batería o borrar códigos. Escribe otra vez los km del tablero."
+                            else -> "Aproximado: a lo que capturaste le suma el contador del auto. Corrígelo cuando no coincida con el tablero."
+                        },
+                        color = if (odometer.needsConfirmation) colors.warning else colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 Spacer(Modifier.width(12.dp))
@@ -156,7 +161,7 @@ private fun ServiceRow(status: MaintenanceStatus, onDone: () -> Unit) {
             }
             Text(
                 "Cada " + listOfNotNull(status.interval.km?.let { formatKm(it.toDouble()) }, status.interval.months?.let { "$it meses" })
-                    .joinToString(" o ") + " · " +
+                    .joinToString(" o ") + ", " +
                     (status.last?.let { "último: ${formatDay(it.dateMs)}" + (it.odometerKm?.let { km -> " a ${formatKm(km)}" } ?: "") } ?: "sin registro"),
                 color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium,
             )
@@ -177,7 +182,7 @@ private fun ServiceRow(status: MaintenanceStatus, onDone: () -> Unit) {
             }
         }
         Spacer(Modifier.width(12.dp))
-        CivicButton("Hecho", onClick = onDone, icon = Icons.Outlined.CheckCircle, color = colors.success)
+        CivicButton("Hecho", onClick = onDone, icon = Icons.Outlined.CheckCircle, outlined = true)
     }
 }
 

@@ -12,28 +12,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import com.civicos.core.model.FreezeFrameField
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.civicos.core.common.TimeFormat
@@ -44,9 +44,15 @@ import com.civicos.core.designsystem.InfoBanner
 import com.civicos.core.designsystem.LineChart
 import com.civicos.core.designsystem.SectionTitle
 import com.civicos.core.designsystem.StatusPill
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.DiagnosticTroubleCode
 import com.civicos.core.model.DtcKind
+import com.civicos.core.model.DtcModule
 import com.civicos.core.model.DtcPriority
+import com.civicos.core.model.DtcReadResult
+import com.civicos.core.model.FreezeFrameField
+import com.civicos.core.model.HondaReading
+import com.civicos.core.model.ModuleReadStatus
 import com.civicos.core.model.UnitFormatter
 import com.civicos.feature.shell.VehicleUiState
 import com.civicos.vehicle.obd.DtcCatalog
@@ -65,10 +71,11 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
     var showClearDialog by remember { mutableStateOf(false) }
     val s = state.snapshot
     val units = state.preferences.units
+    val technical = state.preferences.technicalMode
     // Borrar sólo con el auto detenido y el motor apagado (llave en ON).
     val clearBlockReason = when {
-        !state.connection.isConnected -> "Conecta el adaptador OBD2 para borrar códigos."
-        state.isStale -> "Los datos están obsoletos; espera a que el adaptador responda."
+        !state.connection.isConnected -> "Conecta el escáner para borrar códigos."
+        state.isStale -> "El auto dejó de responder; espera a que vuelva la conexión."
         (s.speedKmh ?: 0.0) > 0.5 -> "Detén el auto para borrar códigos."
         s.engineRunning != false -> "Apaga el motor y deja la llave en ON (marcha) para borrar códigos."
         else -> null
@@ -90,18 +97,18 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
         CivicCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    SectionTitle("Check Engine y códigos de falla")
-                    Spacer(Modifier.height(6.dp))
+                    SectionTitle("Códigos de falla")
+                    Spacer(Modifier.height(4.dp))
                     val (milText, milColor) = when (s.checkEngineOn) {
-                        true -> "MIL encendida · ${s.reportedDtcCount ?: "?"} código(s) confirmados" to colors.danger
-                        false -> "MIL apagada" to colors.success
-                        null -> "Estado de la MIL no disponible (N/D)" to colors.secondaryText
+                        true -> "Check Engine encendido" to colors.danger
+                        false -> "Check Engine apagado" to colors.success
+                        null -> "Check Engine: N/D" to colors.secondaryText
                     }
                     Text(milText, style = MaterialTheme.typography.titleMedium, color = milColor)
                     result?.let {
                         Text(
-                            "Última lectura: ${TimeFormat.timeWithSeconds(it.timestampMs)}" + if (it.source.isSimulated) " · SIMULADO" else "",
-                            style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
+                            "Última lectura: ${TimeFormat.time(it.timestampMs)}" + if (it.source.isSimulated) " (DATOS SIMULADOS)" else "",
+                            style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                         )
                     }
                 }
@@ -115,7 +122,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
                 InfoBanner(it, colors.danger, Icons.Outlined.Info)
             }
             result?.let { r ->
-                if (r.unsupportedKinds.isNotEmpty()) {
+                if (technical && r.unsupportedKinds.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "No soportado por el vehículo: " + r.unsupportedKinds.joinToString { it.label.lowercase() },
@@ -123,13 +130,15 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                if (r.codes.isEmpty() && r.errorMessage == null) {
-                    Text("No se encontraron códigos almacenados, pendientes ni permanentes.", color = colors.success)
+                ModuleHeader(DtcModule.ENGINE.label)
+                if (r.engineCodes.isEmpty() && r.errorMessage == null) {
+                    Text("Sin códigos de falla.", color = colors.success, style = MaterialTheme.typography.bodyLarge)
                 }
-                r.codes.forEach { DtcItem(it) }
+                r.engineCodes.forEach { DtcItem(it) }
+                AirbagSection(r)
             }
             Spacer(Modifier.height(8.dp))
-            Text(DtcCatalog.DISCLAIMER, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+            Text(DtcCatalog.DISCLAIMER, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
         }
 
         // Foto de la falla y borrado de códigos
@@ -138,7 +147,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
                 Column(Modifier.weight(1f)) {
                     SectionTitle("Foto del momento de la falla")
                     Text(
-                        "Valores que guardó la computadora cuando registró el código (modo 02).",
+                        "Cómo iba el auto cuando la computadora guardó el código.",
                         style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                     )
                 }
@@ -152,7 +161,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
                     Text(ff.errorMessage ?: "Sin datos", style = MaterialTheme.typography.bodyLarge, color = colors.secondaryText)
                 } else {
                     Text(
-                        "Código que la provocó: ${frame.triggerCode ?: "N/D"}" + if (frame.source.isSimulated) " · SIMULADO" else "",
+                        "Código que la provocó: ${frame.triggerCode ?: "N/D"}" + if (frame.source.isSimulated) " (DATOS SIMULADOS)" else "",
                         style = MaterialTheme.typography.titleMedium, color = colors.text,
                     )
                     FreezeFrameField.entries.chunked(3).forEach { row ->
@@ -180,7 +189,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
                 Column(Modifier.weight(1f)) {
                     SectionTitle("Borrar códigos y apagar Check Engine")
                     Text(
-                        clearBlockReason ?: "Listo para borrar. Te pediremos confirmación.",
+                        clearBlockReason ?: "Listo para borrar. Te pediremos confirmación. No toca los códigos de las bolsas de aire.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (clearBlockReason == null) colors.success else colors.secondaryText,
                     )
@@ -203,26 +212,34 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
         CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Datos en vivo")
             Spacer(Modifier.height(6.dp))
+            fun aged(label: String, reading: HondaReading) = s.agedReadings[reading]?.let { "$label, hace $it s" } ?: label
             val rows = listOf(
-                "RPM (010C)" to UnitFormatter.rpm(s.rpm),
-                "Velocidad (010D)" to "${UnitFormatter.speed(s.speedKmh, units.speed)} ${units.speed.symbol}",
-                "Refrigerante (0105)" to UnitFormatter.temperature(s.coolantTempC, units.temperature),
-                "Aire de admisión (010F)" to UnitFormatter.temperature(s.intakeAirTempC, units.temperature),
-                "Acelerador (0111)" to UnitFormatter.percent(s.throttlePercent),
-                "Carga del motor (0104)" to UnitFormatter.percent(s.engineLoadPercent),
-                "Presión del múltiple (010B)" to UnitFormatter.decimal(s.manifoldPressureKpa, 0, " kPa"),
-                "Nivel de combustible (012F)" to UnitFormatter.percent(s.fuelLevelPercent),
-                "Voltaje módulo (0142)" to UnitFormatter.voltage(s.controlModuleVoltage),
-                "Voltaje adaptador (ATRV)" to UnitFormatter.voltage(s.adapterVoltage),
-                "Flujo MAF (0110)" to UnitFormatter.decimal(s.mafGramsPerSecond, 2, " g/s"),
-                "Aceite (015C)" to UnitFormatter.temperature(s.oilTempC, units.temperature),
-                "Ajuste corto B1 (0106)" to UnitFormatter.decimal(s.shortTermFuelTrimPercent, 1, " %"),
-                "Ajuste largo B1 (0107)" to UnitFormatter.decimal(s.longTermFuelTrimPercent, 1, " %"),
+                "RPM" to UnitFormatter.rpm(s.rpm),
+                "Velocidad" to "${UnitFormatter.speed(s.speedKmh, units.speed)} ${units.speed.symbol}",
+                "Refrigerante" to UnitFormatter.temperature(s.coolantTempC, units.temperature),
+                "Aire de admisión" to UnitFormatter.temperature(s.intakeAirTempC, units.temperature),
+                "Acelerador" to UnitFormatter.percent(s.throttlePercent),
+                "Carga del motor" to UnitFormatter.percent(s.engineLoadPercent),
+                "Presión del múltiple" to UnitFormatter.decimal(s.manifoldPressureKpa, 0, " kPa"),
+                "Nivel de gasolina" to UnitFormatter.percent(s.fuelLevelPercent),
+                "Batería" to UnitFormatter.voltage(s.batteryVoltage),
+                aged("Aceite de transmisión", HondaReading.TRANSMISSION_TEMP) to UnitFormatter.temperature(s.transmissionTempC, units.temperature),
+                "Flujo de aire" to UnitFormatter.decimal(s.mafGramsPerSecond, 2, " g/s"),
+                "Aceite del motor" to UnitFormatter.temperature(s.oilTempC, units.temperature),
+                aged("Palanca", HondaReading.GEAR) to (s.gear?.label ?: UnitFormatter.NOT_AVAILABLE),
+                "Freno" to when (s.brakePressed) { true -> "Pisado"; false -> "Suelto"; null -> UnitFormatter.NOT_AVAILABLE },
+                aged("Aire acondicionado", HondaReading.AC) to when (s.acOn) { true -> "Encendido"; false -> "Apagado"; null -> UnitFormatter.NOT_AVAILABLE },
+            ) + if (!technical) emptyList() else listOf(
+                "Ajuste corto de mezcla" to UnitFormatter.decimal(s.shortTermFuelTrimPercent, 1, " %"),
+                "Ajuste largo de mezcla" to UnitFormatter.decimal(s.longTermFuelTrimPercent, 1, " %"),
+                aged("Presión de A/C (unidad sin confirmar)", HondaReading.AC_PRESSURE) to UnitFormatter.decimal(s.acPressureKpa, 0, " kPa"),
+                "Voltaje del módulo" to UnitFormatter.voltage(s.controlModuleVoltage),
+                "Voltaje del adaptador" to UnitFormatter.voltage(s.adapterVoltage),
             )
             rows.chunked(2).forEach { pair ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     pair.forEach { (label, value) ->
-                        Row(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Row(Modifier.weight(1f).padding(end = 36.dp)) {
                             Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.weight(1f))
                             Text(value, style = MaterialTheme.typography.bodyMedium, color = if (value.startsWith("N/D")) colors.secondaryText else colors.text, fontWeight = FontWeight.Medium)
                         }
@@ -233,7 +250,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
 
         // Gráfica histórica
         CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Temperatura del refrigerante · últimos 2 min")
+            SectionTitle("Temperatura del refrigerante, últimos 2 min")
             Spacer(Modifier.height(8.dp))
             if (coolantHistory.size < 2) {
                 Text("Recopilando datos…", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
@@ -259,9 +276,9 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
             }
             history.take(30).forEach { h ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(h.code, style = MaterialTheme.typography.titleMedium, color = colors.text, modifier = Modifier.width(80.dp))
+                    Text(h.code, style = MaterialTheme.typography.titleMedium, color = colors.text, modifier = Modifier.width(110.dp))
                     Text(
-                        "${DtcKind.entries.firstOrNull { it.name == h.kind }?.label ?: h.kind} · visto ${h.occurrences} vez/veces · último ${TimeFormat.dateTime(h.lastSeenMs)}",
+                        "${DtcKind.entries.firstOrNull { it.name == h.kind }?.label ?: h.kind}. Visto ${if (h.occurrences == 1) "1 vez" else "${h.occurrences} veces"}, la última el ${TimeFormat.dateTime(h.lastSeenMs)}",
                         style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, modifier = Modifier.weight(1f),
                     )
                     if (h.simulated) StatusPill("SIMULADO", colors.warning)
@@ -271,7 +288,7 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
         }
 
         // Registro de anomalías
-        CivicCard(Modifier.fillMaxWidth()) {
+        if (technical) CivicCard(Modifier.fillMaxWidth()) {
             SectionTitle("Registro de anomalías")
             Spacer(Modifier.height(6.dp))
             if (anomalies.isEmpty()) {
@@ -289,9 +306,39 @@ fun DiagnosticsScreen(state: VehicleUiState, viewModel: DiagnosticsViewModel = h
 }
 
 @Composable
+private fun ModuleHeader(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.titleMedium, color = CivicTheme.colors.text,
+        fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+    )
+}
+
+/** Una lectura fallida o incompleta de las bolsas de aire nunca se presenta como «sin códigos». */
+@Composable
+private fun AirbagSection(result: DtcReadResult) {
+    val colors = CivicTheme.colors
+    Spacer(Modifier.height(8.dp))
+    ModuleHeader(DtcModule.AIRBAG.label)
+    val (text, color) = when (result.airbagStatus) {
+        ModuleReadStatus.NOT_READ -> "No se revisó en esta lectura." to colors.secondaryText
+        ModuleReadStatus.OK -> if (result.airbagCodes.isEmpty()) "Sin códigos de falla." to colors.success else null to colors.text
+        ModuleReadStatus.INCOMPLETE -> "La respuesta llegó incompleta y puede haber más códigos. Vuelve a leer." to colors.warning
+        ModuleReadStatus.NO_RESPONSE -> "El módulo no contestó, así que no se sabe si tiene códigos. Vuelve a leer." to colors.warning
+    }
+    if (text != null) Text(text, style = MaterialTheme.typography.bodyLarge, color = color)
+    result.airbagCodes.forEach { DtcItem(it) }
+    if (result.airbagCodes.isNotEmpty()) {
+        Text(
+            "No desconectes ni pruebes nada de las bolsas de aire: llévalo a la agencia. Este código no se borra desde Civic OS.",
+            style = MaterialTheme.typography.bodyLarge, color = colors.warning,
+        )
+    }
+}
+
+@Composable
 private fun DtcItem(dtc: DiagnosticTroubleCode) {
     val colors = CivicTheme.colors
-    val info = DtcCatalog.describe(dtc.code)
+    val info = DtcCatalog.describe(dtc.displayCode)
     val priorityColor = when (info.priority) {
         DtcPriority.LOW -> colors.primary
         DtcPriority.MEDIUM -> colors.warning
@@ -299,13 +346,19 @@ private fun DtcItem(dtc: DiagnosticTroubleCode) {
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(dtc.code, style = MaterialTheme.typography.titleLarge, color = colors.text)
-            StatusPill(dtc.kind.label.uppercase(), colors.secondaryText)
-            StatusPill("PRIORIDAD ${info.priority.label.uppercase()}", priorityColor)
-            Text(dtc.system.label, style = MaterialTheme.typography.labelMedium, color = colors.secondaryText)
+            Text(dtc.displayCode, style = figureStyle(32.sp), color = colors.text)
+            StatusPill("Prioridad ${info.priority.label.lowercase()}", priorityColor)
+            StatusPill(
+                when (dtc.activeNow) {
+                    true -> "Falla presente ahora"
+                    false -> "Guardado, no falla ahora"
+                    null -> dtc.kind.label
+                },
+                if (dtc.activeNow == true) colors.danger else colors.secondaryText,
+            )
         }
         if (info.hondaSpecific) {
-            StatusPill("CÓDIGO PROPIO DE HONDA", colors.accent, Modifier.padding(vertical = 4.dp))
+            Text("Código propio de Honda", style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText)
         }
         Text(info.description, style = MaterialTheme.typography.bodyLarge, color = colors.text)
         if (info.explanation.isNotBlank()) {

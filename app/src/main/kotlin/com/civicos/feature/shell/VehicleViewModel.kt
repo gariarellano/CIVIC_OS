@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.civicos.core.datastore.UserPreferences
 import com.civicos.core.model.ConnectionState
+import com.civicos.core.model.DtcReadResult
 import com.civicos.core.model.MaintenanceStatus
 import com.civicos.core.model.TripStats
 import com.civicos.core.model.VehicleSnapshot
@@ -35,6 +36,8 @@ data class VehicleUiState(
     val battery: BatterySessionStats = BatterySessionStats(),
     /** Próximo servicio de mantenimiento (null si aún no hay registros). */
     val nextService: MaintenanceStatus? = null,
+    /** Última lectura de códigos (sólo cuando la pides). */
+    val lastDtc: DtcReadResult? = null,
 ) {
     val nowMs: Long get() = system.nowMs
     val isStale: Boolean get() = snapshot.isStale(nowMs)
@@ -77,5 +80,7 @@ class VehicleViewModel @Inject constructor(
         maintenance.nextService,
     ) { base, warnings, system, battery, next ->
         base.copy(warnings = warnings, system = system, battery = battery, nextService = next)
+    }.combine(repository.lastDtcResult) { base, dtc ->
+        base.copy(lastDtc = dtc)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VehicleUiState())
 }

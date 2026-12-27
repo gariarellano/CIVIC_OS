@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
@@ -15,6 +16,7 @@ object Routes {
     const val SPORT = "sport?tab={tab}"
     const val HEALTH = "health?tab={tab}"
     const val TRIPS = "trips"
+    const val MAP = "map"
     const val SETTINGS = "settings"
     const val OBD = "obd"
     const val DEVELOPER = "developer"
@@ -64,12 +66,13 @@ enum class HealthTab(val label: String) {
     MAINTENANCE("Mantenimiento"),
 }
 
-/** Menú lateral: seis secciones y Ajustes al fondo (íconos grandes para usarse manejando). */
+/** Menú lateral: siete secciones y Ajustes al fondo (íconos grandes para usarse manejando). */
 enum class RailDestination(val label: String, val icon: ImageVector, val route: String) {
     HOME("Inicio", Icons.Outlined.Home, Routes.HOME),
     SPORT("Sport", Icons.Outlined.Speed, Routes.sport()),
     HEALTH("Salud", Icons.Outlined.MonitorHeart, Routes.health()),
     TRIPS("Viajes", Icons.Outlined.Route, Routes.TRIPS),
+    MAP("Mapa", Icons.Outlined.Map, Routes.MAP),
     MUSIC("Media", Icons.Outlined.LibraryMusic, Routes.MEDIA),
     APPS("Apps", Icons.Outlined.Apps, Routes.APPS),
     SETTINGS("Ajustes", Icons.Outlined.Settings, Routes.SETTINGS),
@@ -81,6 +84,7 @@ enum class RailDestination(val label: String, val icon: ImageVector, val route: 
             route.startsWith("sport") -> SPORT
             route.startsWith("health") -> HEALTH
             route == Routes.TRIPS -> TRIPS
+            route == Routes.MAP -> MAP
             route == Routes.MEDIA -> MUSIC
             route == Routes.APPS || route == Routes.PENDING -> APPS
             route == Routes.SETTINGS || route == Routes.OBD || route == Routes.DEVELOPER || route == Routes.HONDA_LAB -> SETTINGS
@@ -100,10 +104,5 @@ enum class PendingFeature(
         "Asistente CIVIC AI", "Fase 2",
         "Respuestas locales con Text-to-Speech y, después, un backend seguro para IA. Nunca se guardarán claves de API en el APK.",
         listOf("Comandos locales y TTS", "Backend propio en Proxmox (PHP 8 + HTTPS)"),
-    ),
-    MAP_WIDGET(
-        "Mapa integrado", "Fase 3",
-        "Mapa en vivo dentro de la pantalla de inicio. Por ahora la tarjeta abre Maps o Waze.",
-        listOf("Proveedor de mapas sin conexión (p. ej. OpenStreetMap)", "Permiso de ubicación"),
     ),
 }

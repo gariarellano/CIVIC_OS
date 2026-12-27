@@ -34,4 +34,9 @@ data class DtcReadResult(
     val errorMessage: String? = null,
     val source: DataSourceType,
     val timestampMs: Long,
-)
+    /** Si no es OK, la falta de códigos de bolsas de aire no significa que estén bien. */
+    val airbagStatus: ModuleReadStatus = ModuleReadStatus.NOT_READ,
+) {
+    val engineCodes: List<DiagnosticTroubleCode> get() = codes.filter { it.module == DtcModule.ENGINE }
+    val airbagCodes: List<DiagnosticTroubleCode> get() = codes.filter { it.module == DtcModule.AIRBAG }
+}

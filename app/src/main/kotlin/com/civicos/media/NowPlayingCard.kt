@@ -1,5 +1,6 @@
 package com.civicos.media
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -40,11 +42,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.os.SystemClock
 import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicCard
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.LinearMeter
+import com.civicos.core.designsystem.contentOn
 import kotlinx.coroutines.delay
 
 /** Tarjeta "Ahora suena" (inicio y pantalla de música). */
@@ -61,13 +63,13 @@ fun NowPlayingCard(
     large: Boolean = false,
 ) {
     val colors = CivicTheme.colors
-    val artSize: Dp = if (large) 260.dp else 118.dp
+    val artSize: Dp = if (large) 300.dp else 120.dp
     CivicCard(modifier, padding = 16.dp) {
         when {
             !hasPermission -> {
-                Text("Música", color = colors.secondaryText, fontSize = 17.sp)
+                Text("Música", color = colors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
-                Text("Permite el acceso a notificaciones para mostrar y controlar lo que suena.", color = colors.text, fontSize = 18.sp)
+                Text("Dale acceso para ver y controlar lo que suena.", color = colors.secondaryText, fontSize = 17.sp)
                 Spacer(Modifier.weight(1f))
                 CivicButton("Permitir acceso", onClick = onRequestPermission, icon = Icons.Outlined.MusicNote)
             }
@@ -76,8 +78,8 @@ fun NowPlayingCard(
                     ArtPlaceholder(artSize)
                     Spacer(Modifier.width(18.dp))
                     Column {
-                        Text("Sin reproducción", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Reproduce música desde cualquier app", color = colors.secondaryText, fontSize = 18.sp)
+                        Text("Nada sonando", color = colors.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Pon música en cualquier app y la controlas aquí", color = colors.secondaryText, fontSize = 18.sp)
                     }
                 }
             }
@@ -96,7 +98,7 @@ fun NowPlayingCard(
                     if (art != null) {
                         Image(
                             art, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(artSize).clip(RoundedCornerShape(14.dp)).clickable(onClick = onOpenSource),
+                            modifier = Modifier.size(artSize).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenSource),
                         )
                     } else {
                         Box(Modifier.clickable(onClick = onOpenSource)) { ArtPlaceholder(artSize) }
@@ -129,7 +131,7 @@ fun NowPlayingCard(
 @Composable
 private fun ArtPlaceholder(size: Dp) {
     val colors = CivicTheme.colors
-    Box(Modifier.size(size).clip(RoundedCornerShape(14.dp)).background(colors.cardElevated), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(RoundedCornerShape(8.dp)).background(colors.cardElevated), contentAlignment = Alignment.Center) {
         Icon(Icons.Outlined.MusicNote, null, tint = colors.secondaryText, modifier = Modifier.size(size / 2))
     }
 }
@@ -139,11 +141,11 @@ private fun ControlButton(icon: ImageVector, description: String, onClick: () ->
     val colors = CivicTheme.colors
     Box(
         Modifier.size(size).clip(CircleShape)
-            .background(if (primary) colors.primary.copy(alpha = 0.18f) else colors.cardElevated.copy(alpha = 0f))
+            .background(if (primary) colors.primary else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = colors.text, modifier = Modifier.size(size * 0.62f))
+        Icon(icon, contentDescription = description, tint = if (primary) contentOn(colors.primary) else colors.text, modifier = Modifier.size(size * 0.62f))
     }
 }
 

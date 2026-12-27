@@ -24,6 +24,8 @@ class SimulatorEngine(seed: Long = 2013L) {
     var rpm = 0.0; private set
     var coolantC = 25.0; private set
     var oilC = 25.0; private set
+    var transmissionC = 25.0; private set
+    private var acPressure = AC_OFF_KPA
     var voltage = 12.6; private set
     var fuelPercent = 68.0; private set
     var internalGear = 1; private set
@@ -67,6 +69,12 @@ class SimulatorEngine(seed: Long = 2013L) {
         coolantC = approach(coolantC, coolantTarget, coolantRate * dtSeconds)
         oilC = approach(oilC, if (running) coolantC + 6.0 else controls.outsideTempC, 0.4 * dtSeconds)
 
+        transmissionC = approach(transmissionC, if (running) coolantC - 8.0 else controls.outsideTempC, 0.5 * dtSeconds)
+
+        // --- Aire acondicionado ---
+        val acOn = running && controls.acOn
+        acPressure = approach(acPressure, if (acOn) AC_ON_KPA else AC_OFF_KPA, 60.0 * dtSeconds)
+
         // --- Voltaje (sistema de carga variable tipo Honda) ---
         val voltageTarget = when {
             running && controls.forceLowBattery -> 11.8
@@ -93,8 +101,8 @@ class SimulatorEngine(seed: Long = 2013L) {
             source = DataSourceType.SIMULATOR,
             timestampMs = nowMs,
             engineRunning = running,
-            checkEngineOn = controls.injectedDtcs.isNotEmpty(),
-            reportedDtcCount = controls.injectedDtcs.size,
+            checkEngineOn = controls.engineDtcs.isNotEmpty(),
+            reportedDtcCount = controls.engineDtcs.size,
             speedKmh = speedKmh,
             rpm = rpm,
             coolantTempC = coolantC,
@@ -110,6 +118,11 @@ class SimulatorEngine(seed: Long = 2013L) {
             shortTermFuelTrimPercent = if (running) noise(2.0) else null,
             longTermFuelTrimPercent = if (running) 1.6 else null,
             gear = selector,
+            // Igual que en el auto real: el freno sólo se informa con el auto detenido.
+            brakePressed = if (speedKmh < 1.0) brake > 0.05 else null,
+            acOn = acOn,
+            acPressureKpa = acPressure,
+            transmissionTempC = transmissionC,
             doors = controls.doors,
             headlightsOn = controls.headlightsOn,
             fuelRateLitersPerHour = fuelRateLph,
@@ -145,6 +158,7 @@ class SimulatorEngine(seed: Long = 2013L) {
         val maxGear = when (selector) {
             GearPosition.FIRST, GearPosition.REVERSE -> 1
             GearPosition.SECOND -> 2
+            GearPosition.THIRD -> 3
             else -> 5
         }
         val gear = SHIFT_UP_KMH.indexOfLast { speed >= it } + 1
@@ -161,7 +175,11 @@ class SimulatorEngine(seed: Long = 2013L) {
     companion object {
         const val IDLE_RPM = 750.0
         const val REDLINE_RPM = 6_800.0
-        private val DRIVE_GEARS = setOf(GearPosition.DRIVE, GearPosition.SECOND, GearPosition.FIRST, GearPosition.REVERSE)
+        private val DRIVE_GEARS = setOf(
+            GearPosition.DRIVE, GearPosition.THIRD, GearPosition.SECOND, GearPosition.FIRST, GearPosition.REVERSE,
+        )
+        private const val AC_OFF_KPA = 741.0
+        private const val AC_ON_KPA = 1_351.0
         private val SHIFT_UP_KMH = doubleArrayOf(0.0, 22.0, 42.0, 64.0, 88.0)
         private val RPM_PER_KMH = doubleArrayOf(95.0, 58.0, 40.0, 30.0, 22.0)
     }

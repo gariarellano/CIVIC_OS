@@ -31,12 +31,24 @@ data class VehicleSnapshot(
     val oilTempC: Double? = null,
     val shortTermFuelTrimPercent: Double? = null,
     val longTermFuelTrimPercent: Double? = null,
+    /** Posición de la palanca (no es la marcha 1–5 que lleva puesta la transmisión). */
     val gear: GearPosition? = null,
+    /** Pedal del freno pisado. Sólo se conoce con el auto detenido. */
+    val brakePressed: Boolean? = null,
+    val acOn: Boolean? = null,
+    /** Presión del gas del A/C. La unidad (kPa) falta confirmarla con un manómetro. */
+    val acPressureKpa: Double? = null,
+    /** Temperatura del aceite de la transmisión (ATF). */
+    val transmissionTempC: Double? = null,
+    /** Segundos que tiene cada lectura Honda que ya pasó de 5 s; las recientes no aparecen. */
+    val agedReadings: Map<HondaReading, Int> = emptyMap(),
     val doors: DoorState? = null,
     val headlightsOn: Boolean? = null,
     /** Consumo instantáneo estimado en litros por hora. */
     val fuelRateLitersPerHour: Double? = null,
     val outsideTempC: Double? = null,
+    /** Km recorridos desde que se borraron los códigos (PID 0131). La computadora los cuenta sola. */
+    val distanceSinceClearKm: Int? = null,
     val activeWarnings: Set<VehicleWarning> = emptySet(),
 ) {
     /** Mejor voltaje disponible: primero el de la ECU, después el del adaptador. */
@@ -50,6 +62,9 @@ data class VehicleSnapshot(
         val EMPTY = VehicleSnapshot()
     }
 }
+
+/** Lecturas Honda que se piden por turnos y por eso caducan cada una por su lado. */
+enum class HondaReading { GEAR, AC, AC_PRESSURE, TRANSMISSION_TEMP }
 
 /** Advertencias calculadas por Civic OS (no sustituyen los testigos del tablero). */
 enum class VehicleWarning(val label: String) {

@@ -4,7 +4,7 @@
 
 **Smart Vehicle System para Honda Civic 2013** · infoentretenimiento, diagnóstico y Modo Sport
 
-![versión](https://img.shields.io/badge/versión-0.12.1-E3202E)
+![versión](https://img.shields.io/badge/versión-0.13.0-E3202E)
 ![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white)
 ![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4)
@@ -17,20 +17,23 @@
 Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Civic LX 2013**
 (1.8 L R18Z1, automático de 5 velocidades). Funciona como launcher, lee el auto por OBD2
 (Bluetooth o WiFi) y trae un **Modo Sport** con turbo simulado. Funciona **sin root** y
-**sin conexión a internet**.
+**sin conexión a internet** (el mapa la necesita la primera vez que pasas por una zona).
 
-## Lo nuevo en la 0.12: interfaz rediseñada
+## Lo nuevo en la 0.13
 
-- **Menú de 6 secciones** en lugar de un menú "Vehículo" con 7 pestañas.
-- **Interruptor CONFORT / SPORT** siempre visible arriba. SPORT enciende el sonido del turbo y pinta
-  la interfaz de rojo; CONFORT la deja en azul y en silencio.
-- **Más pantalla:** sin dock inferior; las apps favoritas viven en Inicio.
-- **Salud del auto** con un puntaje de 0 a 100.
-- **Lo técnico, aparte:** el Laboratorio Honda y el simulador están en Ajustes → Modo técnico.
+- **Diseño nuevo:** un arco de RPM cruza el tablero, la gasolina es un tanque completo y al pasar a **Sport**
+  toda la cabina se enciende en rojo.
+- **Datos reales del Civic:** palanca, freno, aire acondicionado, aceite de la transmisión y códigos de las
+  bolsas de aire. Qué está confirmado y qué no: [`docs/HALLAZGOS_HONDA.md`](docs/HALLAZGOS_HONDA.md).
+- **Mapa** con el nombre de la calle en grande.
+- **Kilometraje que avanza solo** con el contador del auto.
+- **Nada de depuración a la vista:** lo técnico aparece sólo con Ajustes → Modo técnico.
 
-| Inicio en CONFORT | Sport |
+| Inicio en Confort | Sport |
 |---|---|
-| <img src="docs/capturas/inicio-confort.png" alt="Inicio en modo CONFORT" width="420"> | <img src="docs/capturas/sport.png" alt="Sección Sport con el manómetro del turbo" width="420"> |
+| <img src="docs/capturas/inicio-confort.png" alt="Inicio en modo Confort" width="420"> | <img src="docs/capturas/sport.png" alt="Sección Sport con el manómetro del turbo" width="420"> |
+| **Mapa** | **Inicio en Sport** |
+| <img src="docs/capturas/mapa.png" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.png" alt="Inicio en Sport" width="420"> |
 | **Salud del auto** | **Ajustes → Modo técnico** |
 | <img src="docs/capturas/salud.png" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.png" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
 
@@ -38,10 +41,11 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 
 | Sección | Qué hay |
 |---|---|
-| **Inicio** | Foto del Civic con velocidad, RPM, marcha y luces de cambio; tarjeta Modo Sport; gasolina en grande con autonomía; estado del auto; música y favoritos. |
+| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, Sport y favoritos. |
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |
+| **Mapa** | Dónde estás y en qué calle, en letra grande. OpenStreetMap; lo recorrido queda guardado para usarlo sin internet. |
 | **Media y Apps** | Lo que está sonando y todas las apps del estéreo (Android Auto, CarPlay, Maps, Waze…). |
 | **Ajustes** | Conexión OBD2 (Bluetooth o WiFi), launcher, unidades, tema, tanque y kilometraje, y **Modo técnico**. |
 

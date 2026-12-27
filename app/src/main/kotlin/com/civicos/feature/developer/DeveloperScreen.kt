@@ -59,7 +59,7 @@ fun DeveloperScreen(state: VehicleUiState, viewModel: DeveloperViewModel = hiltV
         }
         if (!simulatorActive) {
             InfoBanner(
-                "La fuente activa no es el simulador. Los cambios se aplicarán cuando seleccione \"Simulador\" en Configuración.",
+                "La fuente activa no es el simulador. Los cambios se aplicarán cuando seleccione \"Simulador\" en Ajustes, Modo técnico.",
                 colors.primary, Icons.Outlined.Info,
             )
         }
@@ -79,12 +79,13 @@ fun DeveloperScreen(state: VehicleUiState, viewModel: DeveloperViewModel = hiltV
             SectionTitle("Fallas simuladas")
             SwitchRow("Sobrecalentamiento", c.forceOverheat, viewModel::setOverheat)
             SwitchRow("Batería baja / sin carga", c.forceLowBattery, viewModel::setLowBattery)
+            SwitchRow("Aire acondicionado", c.acOn, viewModel::setAc)
             SwitchRow("Faros encendidos", c.headlightsOn, viewModel::setHeadlights)
             Text("Códigos DTC inyectados", style = MaterialTheme.typography.titleMedium, color = colors.text)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DeveloperViewModel.SAMPLE_DTCS.forEach { code ->
                     FilterChip(
-                        selected = c.injectedDtcs.any { it.code == code },
+                        selected = c.injectedDtcs.any { it.displayCode == code },
                         onClick = { viewModel.toggleDtc(code) },
                         label = { Text(code) },
                     )

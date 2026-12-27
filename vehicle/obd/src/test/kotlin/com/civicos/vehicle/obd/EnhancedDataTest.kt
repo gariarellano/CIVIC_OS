@@ -2,6 +2,7 @@ package com.civicos.vehicle.obd
 
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,7 +12,9 @@ class EnhancedDataTest {
         val result = EnhancedResponseParser.parse(Elm327Response.Data(listOf("62220173")), 0x2201)
         result as EnhancedReadResult.Value
         assertEquals("73", result.hex)
-        assertEquals(75.0, HondaEnhancedCatalog.ATF_TEMP.decode(result.data)!!, 1e-9)
+        // El dato está en el byte 26: una respuesta corta no se interpreta.
+        assertNull(HondaEnhancedCatalog.ATF_TEMP.decode(result.data))
+        assertEquals(75.0, HondaEnhancedCatalog.ATF_TEMP.decode(IntArray(27).also { it[26] = 0x73 })!!, 1e-9)
     }
 
     @Test

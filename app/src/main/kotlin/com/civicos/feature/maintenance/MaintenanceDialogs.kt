@@ -94,7 +94,7 @@ fun OdometerDialog(currentKm: Double?, onSave: (Double) -> Unit, onDismiss: () -
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Escribe los km que marca el odómetro. Desde aquí Civic OS suma los km de cada viaje con el OBD2.",
+                    "Escribe los km que marca el tablero. Civic OS les suma lo que avance el contador del auto, aunque la app esté apagada.",
                     color = colors.secondaryText, style = MaterialTheme.typography.bodyLarge,
                 )
                 NumberField(text, { text = it }, "Kilometraje", "km", Modifier.fillMaxWidth())

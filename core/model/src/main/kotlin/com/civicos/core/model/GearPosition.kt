@@ -6,6 +6,7 @@ enum class GearPosition(val label: String) {
     REVERSE("R"),
     NEUTRAL("N"),
     DRIVE("D"),
+    THIRD("D3"),
     SECOND("2"),
     FIRST("1"),
 }

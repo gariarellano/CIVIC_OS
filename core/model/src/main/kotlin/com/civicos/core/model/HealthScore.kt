@@ -29,6 +29,7 @@ data class HealthScore(
             warnings: Set<VehicleWarning>,
             charging: ChargingAssessment,
             nextService: MaintenanceLevel?,
+            airbagCodes: Int = 0,
         ): HealthScore {
             if (snapshot.source == DataSourceType.NONE) return HealthScore(null, Severity.UNKNOWN, emptyList())
             var score = 100
@@ -38,6 +39,10 @@ data class HealthScore(
             if (codes > 0 || snapshot.checkEngineOn == true || VehicleWarning.CHECK_ENGINE in warnings) {
                 score -= (codes.coerceAtLeast(1) * 12).coerceAtMost(36)
                 reasons += if (codes > 0) "$codes código(s) de falla" else "Check Engine encendido"
+            }
+            if (airbagCodes > 0) {
+                score -= 15
+                reasons += "Código guardado en las bolsas de aire"
             }
             if (VehicleWarning.OVERHEATING in warnings) {
                 score -= 30

@@ -11,11 +11,11 @@ import com.civicos.core.model.PressureUnit
 import com.civicos.core.model.SpeedUnit
 import com.civicos.core.model.TemperatureUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -40,5 +40,10 @@ class SettingsViewModel @Inject constructor(
     fun setLowVoltageAlert(v: Double) = save { this.setLowVoltageAlert(v) }
     fun setAnimationsEnabled(enabled: Boolean) = save { this.setAnimationsEnabled(enabled) }
     fun setTankLiters(liters: Double) = save { this.setTankLiters(liters) }
+    /** Al salir del modo técnico también se deja el simulador: la vista normal sólo enseña el auto. */
+    fun setTechnicalMode(enabled: Boolean) = save {
+        this.setTechnicalMode(enabled)
+        if (!enabled) this.setDataSourceMode(DataSourceMode.OBD_BLUETOOTH)
+    }
     fun setAutostart(enabled: Boolean) = save { this.setAutostartOnBoot(enabled) }
 }

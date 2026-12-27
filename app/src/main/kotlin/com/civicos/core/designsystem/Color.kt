@@ -3,25 +3,19 @@ package com.civicos.core.designsystem
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import com.civicos.core.model.Severity
 
-/** Paleta Civic OS (modo oscuro por defecto). */
+/** Colores que no cambian con el modo de manejo. */
 object CivicPalette {
-    val Background = Color(0xFF050506)
-    val Surface = Color(0xFF0D0E11)
-    val Card = Color(0xFF15171C)
-    /** Rojo de acento (fase 1.5, diseño negro/rojo). */
-    val Primary = Color(0xFFE3202E)
-    /** Azul eléctrico original: se conserva para gráficas y estados informativos. */
-    val Accent = Color(0xFF329BFF)
-    val Success = Color(0xFF39E58C)
-    val Warning = Color(0xFFFFB020)
-    val Danger = Color(0xFFFF4545)
-    val Text = Color(0xFFFFFFFF)
-    val SecondaryText = Color(0xFF94A3B8)
-    val Outline = Color(0xFF2A2D35)
-    val CarBody = Color(0xFF0B0E12)
+    /** Rojo Honda: invita a entrar a Sport. */
+    val SportRed = Color(0xFFD9152A)
+    /** Blanco «Championship White» de los Type R. */
+    val ChampionshipWhite = Color(0xFFFFF1DC)
 }
+
+/** Texto legible encima de [fill]: tinta oscura sobre colores claros y blanco sobre oscuros. */
+fun contentOn(fill: Color): Color = if (fill.luminance() > 0.32f) Color(0xFF10161D) else Color.White
 
 @Immutable
 data class CivicColors(
@@ -40,6 +34,8 @@ data class CivicColors(
     val carBody: Color,
     val carHighlight: Color,
     val isDark: Boolean,
+    /** true en la cabina roja de Sport. */
+    val isSport: Boolean = false,
 ) {
     fun severity(severity: Severity): Color = when (severity) {
         Severity.OK -> success
@@ -49,40 +45,82 @@ data class CivicColors(
     }
 }
 
+/** Confort de noche: cabina azul. */
 val DarkCivicColors = CivicColors(
-    background = CivicPalette.Background,
-    surface = CivicPalette.Surface,
-    card = CivicPalette.Card,
-    cardElevated = Color(0xFF1E2128),
-    outline = CivicPalette.Outline,
-    primary = CivicPalette.Primary,
-    accent = CivicPalette.Accent,
-    success = CivicPalette.Success,
-    warning = CivicPalette.Warning,
-    danger = CivicPalette.Danger,
-    text = CivicPalette.Text,
-    secondaryText = CivicPalette.SecondaryText,
-    carBody = CivicPalette.CarBody,
+    background = Color(0xFF0F2238),
+    surface = Color(0xFF0B1A2C),
+    card = Color(0xFF17314E),
+    cardElevated = Color(0xFF214264),
+    outline = Color(0xFF35597F),
+    primary = Color(0xFF5CB8FF),
+    accent = Color(0xFF5CB8FF),
+    success = Color(0xFF62E0A1),
+    warning = Color(0xFFFFC24B),
+    danger = Color(0xFFFF7B6E),
+    text = Color(0xFFF2F6FA),
+    secondaryText = Color(0xFFA9C0D6),
+    carBody = Color(0xFF0B0E12),
     carHighlight = Color(0xFF3A3F4A),
     isDark = true,
 )
 
+/** Confort de día. */
 val LightCivicColors = CivicColors(
-    background = Color(0xFFE9EEF4),
-    surface = Color(0xFFF6F8FB),
-    card = Color(0xFFFFFFFF),
-    cardElevated = Color(0xFFF0F4F9),
-    outline = Color(0xFFD3DCE6),
-    primary = Color(0xFFC8102E),
-    accent = Color(0xFF1A7FE0),
-    success = Color(0xFF13A862),
-    warning = Color(0xFFD98A00),
-    danger = Color(0xFFE02F2F),
-    text = Color(0xFF0B1220),
-    secondaryText = Color(0xFF52627A),
+    background = Color(0xFFDCE7F1),
+    surface = Color(0xFFCAD9E7),
+    card = Color(0xFFF5F9FC),
+    cardElevated = Color(0xFFE3ECF5),
+    outline = Color(0xFFA9BED2),
+    primary = Color(0xFF0A5FA8),
+    accent = Color(0xFF0A5FA8),
+    success = Color(0xFF0B7A4B),
+    warning = Color(0xFF8F5B00),
+    danger = Color(0xFFBF2A22),
+    text = Color(0xFF0C1D30),
+    secondaryText = Color(0xFF425A73),
     carBody = Color(0xFF14181E),
     carHighlight = Color(0xFF5A6B82),
     isDark = false,
+)
+
+/** Sport de noche: la cabina completa en rojo y las cifras en blanco. */
+val SportDarkColors = CivicColors(
+    background = Color(0xFF4B0710),
+    surface = Color(0xFF350409),
+    card = Color(0xFF6B0E1A),
+    cardElevated = Color(0xFF871925),
+    outline = Color(0xFFA83743),
+    primary = Color(0xFFFFF1DC),
+    accent = Color(0xFFFFC24B),
+    success = Color(0xFF7FE3AE),
+    warning = Color(0xFFFFC24B),
+    danger = Color(0xFFFF9A8C),
+    text = Color(0xFFFFF6EA),
+    secondaryText = Color(0xFFEDB9AF),
+    carBody = Color(0xFF0B0E12),
+    carHighlight = Color(0xFF3A3F4A),
+    isDark = true,
+    isSport = true,
+)
+
+/** Sport de día: rojo Honda pleno. */
+val SportLightColors = CivicColors(
+    background = Color(0xFFB90E22),
+    surface = Color(0xFF9E0A1B),
+    card = Color(0xFFA30B1D),
+    cardElevated = Color(0xFF8C0817),
+    outline = Color(0xFFE2606C),
+    primary = Color(0xFFFFF1DC),
+    accent = Color(0xFFFFD57A),
+    success = Color(0xFFA6F0C8),
+    warning = Color(0xFFFFD57A),
+    danger = Color(0xFFFFC9C0),
+    text = Color(0xFFFFFFFF),
+    secondaryText = Color(0xFFFFDDD6),
+    carBody = Color(0xFF14181E),
+    carHighlight = Color(0xFF5A6B82),
+    isDark = true,
+    isSport = true,
 )
 
 val LocalCivicColors = staticCompositionLocalOf { DarkCivicColors }

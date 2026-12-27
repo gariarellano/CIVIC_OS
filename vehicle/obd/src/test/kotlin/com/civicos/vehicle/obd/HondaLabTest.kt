@@ -39,7 +39,7 @@ class HondaLabTest {
         val afrData = IntArray(10).also { it[8] = 0xFF; it[9] = 0xFF }
         assertEquals(29.4, afr.decode(afrData)!!, 1e-9)
 
-        val atf = HondaSignalCatalog.ATF_EXPERIMENTAL.signals.single()
+        val atf = HondaSignalCatalog.TRANSMISSION_TEMP.signals.single()
         val atfData = IntArray(27).also { it[26] = 120 }
         assertEquals(80.0, atf.decode(atfData)!!, 0.0)
     }
@@ -154,7 +154,7 @@ class HondaLabTest {
     fun `restore default header uses the bus type`() = runTest {
         val (transport, conn) = connected29Bit(mapOf("ATCRA" to "OK", "ATSHDB33F1" to "OK"))
         conn.restoreDefaultHeader()
-        assertEquals(listOf("ATCRA", "ATSHDB33F1"), transport.sent)
+        assertEquals(listOf("ATH0", "ATCRA", "ATSHDB33F1"), transport.sent)
         assertTrue(ReadOnlyCommandPolicy.isAllowed("ATSHDB33F1"))
     }
 

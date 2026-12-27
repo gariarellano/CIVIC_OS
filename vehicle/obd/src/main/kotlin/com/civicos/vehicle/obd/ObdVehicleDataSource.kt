@@ -10,6 +10,7 @@ import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DiagnosticTroubleCode
 import com.civicos.core.model.DtcKind
 import com.civicos.core.model.DtcReadResult
+import com.civicos.core.model.ModuleReadStatus
 import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.VehicleDataSource
 import com.civicos.core.model.VehicleSnapshot
@@ -30,6 +31,12 @@ data class ObdPollingConfig(
     val fastIntervalMs: Long = 250L,
     /** Cada cuántos ciclos rápidos se consultan los PIDs lentos (temperaturas, combustible...). */
     val slowEveryNCycles: Int = 8,
+    /** Cada cuántos ciclos se leen los datos Honda (palanca, freno, A/C, transmisión). 0 = nunca. */
+    val hondaEveryNCyclesStopped: Int = 3,
+    /** En movimiento se espacian para no frenar las RPM, de las que depende el modo Sport. */
+    val hondaEveryNCyclesMoving: Int = 8,
+    /** Cada cuántos ciclos se lee el contador de km (cambia de km en km, no urge). */
+    val distanceEveryNCycles: Int = 80,
     val autoReconnect: Boolean = true,
     val maxConsecutiveFailures: Int = 3,
     val maxReconnectDelayMs: Long = 30_000L,
@@ -135,13 +142,16 @@ class ObdVehicleDataSource(
 
     /** Conserva los últimos valores pero sin refrescar la marca de tiempo: la UI los mostrará como obsoletos. */
     private fun markStale() {
-        _snapshot.update { it.copy(source = DataSourceType.OBD_BLUETOOTH) }
+        // El contador de km no se conserva: con uno viejo el kilometraje sumaría de más.
+        _snapshot.update { it.copy(source = DataSourceType.OBD_BLUETOOTH, distanceSinceClearKm = null) }
     }
 
     private suspend fun pollUntilFailure(conn: Elm327Connection) {
         var cycle = 0
         var consecutiveFailures = 0
         var emptyCycles = 0
+        val honda = if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) HondaLivePoller(clock) else null
+        var cyclesSinceHonda = Int.MAX_VALUE / 2
         val supported = _supportedPids.value
         while (true) {
             if (pollingPaused) {
@@ -177,9 +187,47 @@ class ObdVehicleDataSource(
                 emptyCycles = 0
             }
             if (cycle % config.slowEveryNCycles == 0) pollSlowExtras(conn, supported)
+            if (cycle % config.distanceEveryNCycles == 0) pollDistance(conn, supported)
+            if (honda != null) {
+                val stopped = isStopped()
+                val every = if (stopped) config.hondaEveryNCyclesStopped else config.hondaEveryNCyclesMoving
+                cyclesSinceHonda++
+                if (every > 0 && cyclesSinceHonda >= every) {
+                    cyclesSinceHonda = 0
+                    pollHonda(conn, honda, stopped)
+                }
+                _snapshot.update { honda.applyTo(it, isStopped()) }
+            }
             cycle++
             delay(config.fastIntervalMs)
         }
+    }
+
+    /** Sin velocidad conocida se trata como en movimiento. */
+    private fun isStopped(): Boolean = _snapshot.value.speedKmh?.let { it < 1.0 } == true
+
+    /** Que un dato Honda no conteste no cuenta como pérdida del adaptador. */
+    private suspend fun pollHonda(conn: Elm327Connection, honda: HondaLivePoller, stopped: Boolean) {
+        val dids = honda.nextDids()
+        if (dids.isEmpty()) return
+        val route = EcuRoute.PCM_29
+        val commands = dids.map { "22" + it.toString(16).uppercase().padStart(4, '0') }
+        val responses = conn.executeDirect(route.header, route.receiveFilter!!, commands, HONDA_TIMEOUT_MS)
+        dids.zip(responses).forEach { (did, response) -> honda.onResponse(did, response, stopped) }
+    }
+
+    /**
+     * De este contador depende el kilometraje guardado, así que un cambio sólo se acepta
+     * si dos lecturas seguidas coinciden (una respuesta dañada no debe moverlo).
+     */
+    private suspend fun pollDistance(conn: Elm327Connection, supported: Set<Int>) {
+        val pid = StandardPid.DISTANCE_SINCE_CLEAR
+        if (pid.pidNumber !in supported) return
+        suspend fun read(): Int? = Elm327ResponseParser.decodePid(conn.execute(pid.command), pid)?.toInt()
+        val first = read() ?: return
+        if (first == _snapshot.value.distanceSinceClearKm) return
+        val second = read() ?: return
+        if (second - first in 0..1) applyValue(pid, second.toDouble())
     }
 
     private suspend fun pollSlowExtras(conn: Elm327Connection, supported: Set<Int>) {
@@ -213,6 +261,7 @@ class ObdVehicleDataSource(
                     fuelRateLitersPerHour = RangeEstimator.fuelRateFromMaf(value),
                 )
                 StandardPid.ENGINE_OIL_TEMP -> s.copy(oilTempC = value)
+                StandardPid.DISTANCE_SINCE_CLEAR -> s.copy(distanceSinceClearKm = value.toInt())
                 StandardPid.AMBIENT_AIR_TEMP -> s.copy(outsideTempC = value)
                 StandardPid.SHORT_TERM_FUEL_TRIM_B1 -> s.copy(shortTermFuelTrimPercent = value)
                 StandardPid.LONG_TERM_FUEL_TRIM_B1 -> s.copy(longTermFuelTrimPercent = value)
@@ -353,6 +402,8 @@ class ObdVehicleDataSource(
         }
         val response = conn.clearTroubleCodes(confirmation)
         val ok = Elm327ResponseParser.isClearCodesAccepted(response)
+        // El borrado pone en cero el contador de km: se vuelve a leer.
+        if (ok) _snapshot.update { it.copy(distanceSinceClearKm = null) }
         val message = when {
             ok -> "Códigos borrados. Si la falla sigue presente, la luz volverá a encender."
             response is Elm327Response.Data && response.lines.any { it.replace(" ", "").startsWith("7F04") } ->
@@ -389,10 +440,19 @@ class ObdVehicleDataSource(
                 is Elm327Response.Timeout -> error = "Tiempo agotado leyendo códigos ${kind.label.lowercase()}"
             }
         }
-        return DtcReadResult(codes, unsupported, error, type, clock())
+        var airbagStatus = ModuleReadStatus.NOT_READ
+        if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) {
+            val airbag = conn.executeDirect(
+                HondaAirbag.HEADER, HondaAirbag.RECEIVE_FILTER, listOf(HondaAirbag.READ_CODES), ENHANCED_TIMEOUT_MS,
+            ).single().let(HondaAirbag::parse)
+            airbagStatus = airbag.status
+            codes += airbag.codes
+        }
+        return DtcReadResult(codes, unsupported, error, type, clock(), airbagStatus)
     }
 
     companion object {
         const val ENHANCED_TIMEOUT_MS = 2_000L
+        private const val HONDA_TIMEOUT_MS = 1_000L
     }
 }

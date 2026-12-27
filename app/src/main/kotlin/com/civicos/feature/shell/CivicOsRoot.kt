@@ -1,36 +1,41 @@
 package com.civicos.feature.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material3.Icon
-import androidx.compose.ui.text.font.FontWeight
-import com.civicos.core.designsystem.CivicButton
-import com.civicos.core.model.MaintenanceLevel
-import com.civicos.core.model.MaintenanceStatus
-import com.civicos.feature.maintenance.MaintenanceViewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -42,24 +47,28 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.civicos.core.designsystem.CivicButton
+import com.civicos.core.designsystem.CivicPalette
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.FixedDesignCanvas
 import com.civicos.core.designsystem.LocalAnimationsEnabled
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.scaleIn
+import com.civicos.core.designsystem.LocalCivicColors
+import com.civicos.core.designsystem.SportDarkColors
+import com.civicos.core.designsystem.SportLightColors
+import com.civicos.core.model.MaintenanceLevel
+import com.civicos.core.model.MaintenanceStatus
 import com.civicos.feature.dashboard.HomeScreen
 import com.civicos.feature.developer.DeveloperScreen
+import com.civicos.feature.honda.HondaDataScreen
+import com.civicos.feature.maintenance.MaintenanceViewModel
+import com.civicos.feature.map.MapScreen
 import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
 import com.civicos.feature.splash.SplashScreen
+import com.civicos.feature.trips.TripsScreen
 import com.civicos.feature.vehicle.HealthHubScreen
 import com.civicos.feature.vehicle.SportHubScreen
-import com.civicos.feature.trips.TripsScreen
-import com.civicos.feature.honda.HondaDataScreen
-import com.civicos.core.designsystem.LocalCivicColors
-import androidx.compose.runtime.CompositionLocalProvider
 import com.civicos.launcher.AppPickerOverlay
 import com.civicos.launcher.AppsScreen
 import com.civicos.launcher.DockShortcut
@@ -116,9 +125,13 @@ fun MainShell(
         if (shortcut == DockShortcut.OBD2) nav.navigateSingle(Routes.OBD) else launcher.openShortcut(shortcut)
     }
 
-    // CONFORT pinta el acento de azul; SPORT lo deja en rojo.
+    // Sport no cambia un acento: cambia la luz de toda la cabina.
     val baseColors = CivicTheme.colors
-    val shellColors = if (sportOn) baseColors else baseColors.copy(primary = baseColors.accent)
+    val shellColors = when {
+        !sportOn -> baseColors
+        baseColors.isDark -> SportDarkColors
+        else -> SportLightColors
+    }
 
     CompositionLocalProvider(LocalCivicColors provides shellColors) {
         Box(Modifier.fillMaxSize().background(CivicTheme.colors.background)) {
@@ -139,6 +152,8 @@ fun MainShell(
                     }
                 }
             }
+
+            ModeFlash(sportOn)
 
             picker?.let { request ->
                 AppPickerOverlay(
@@ -175,6 +190,23 @@ fun MainShell(
     }
 }
 
+/** Destello breve que cubre el cambio de luz entre Confort y Sport. */
+@Composable
+private fun ModeFlash(sportOn: Boolean) {
+    val animate = LocalAnimationsEnabled.current
+    val alpha = remember { Animatable(0f) }
+    var last by remember { mutableStateOf(sportOn) }
+    LaunchedEffect(sportOn) {
+        if (sportOn == last) return@LaunchedEffect
+        last = sportOn
+        if (!animate) return@LaunchedEffect
+        alpha.snapTo(1f)
+        alpha.animateTo(0f, tween(520))
+    }
+    val color = if (sportOn) CivicPalette.SportRed else CivicTheme.colors.primary
+    Canvas(Modifier.fillMaxSize()) { if (alpha.value > 0.01f) drawRect(color, alpha = alpha.value) }
+}
+
 /** Aviso al arrancar con los servicios que ya tocan. Se cierra solo a los 15 s. */
 @Composable
 private fun ServiceReminderBanner(
@@ -191,8 +223,8 @@ private fun ServiceReminderBanner(
     val urgent = reminders.any { it.level == MaintenanceLevel.DUE }
     val tint = if (urgent) colors.danger else colors.warning
     Row(
-        modifier.width(600.dp).clip(RoundedCornerShape(18.dp)).background(colors.cardElevated)
-            .border(2.dp, tint.copy(alpha = 0.8f), RoundedCornerShape(18.dp)).padding(18.dp),
+        modifier.width(600.dp).clip(RoundedCornerShape(12.dp)).background(colors.cardElevated)
+            .border(2.dp, tint, RoundedCornerShape(12.dp)).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Build, null, tint = tint, modifier = Modifier.size(40.dp))
@@ -245,7 +277,6 @@ private fun ContentNavHost(
                 sportOn = sportOn,
                 onSportChange = onSportChange,
                 onOpenRoute = { nav.navigateSingle(it) },
-                onOpenNavigation = { openShortcut(DockShortcut.MAPS) },
                 onOpenShortcut = openShortcut,
             )
         }
@@ -264,14 +295,13 @@ private fun ContentNavHost(
             HealthHubScreen(state = state, initialTab = tab)
         }
         composable(Routes.TRIPS) { TripsScreen(state) }
+        composable(Routes.MAP) { MapScreen(state) }
         composable(Routes.MEDIA) { MediaScreen(launcher) }
         composable(Routes.APPS) {
             AppsScreen(
                 viewModel = launcher,
                 onOpenDiagnostics = { nav.navigateSingle(Routes.health(HealthTab.CODES)) },
                 onOpenObd = { nav.navigateSingle(Routes.OBD) },
-                onOpenDeveloper = { nav.navigateSingle(Routes.DEVELOPER) },
-                onOpenAssistant = { nav.navigateSingle(Routes.pending(PendingFeature.ASSISTANT)) },
             )
         }
         composable(Routes.SETTINGS) {

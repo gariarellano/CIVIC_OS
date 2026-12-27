@@ -45,6 +45,7 @@ class UserPreferencesRepository @Inject constructor(
         val sportBoost = doublePreferencesKey("sport_max_boost_psi")
         val sportWhistle = stringPreferencesKey("sport_whistle_uri")
         val sportBlowOff = stringPreferencesKey("sport_blowoff_uri")
+        val technicalMode = booleanPreferencesKey("technical_mode")
     }
 
     val preferences: Flow<UserPreferences> = dataStore.data
@@ -59,7 +60,7 @@ class UserPreferencesRepository @Inject constructor(
                 ),
                 themeMode = ThemeMode.entries.firstOrNull { it.name == p[Keys.themeMode] } ?: ThemeMode.DARK,
                 dataSourceMode = DataSourceMode.entries.firstOrNull { it.name == p[Keys.dataSource] }
-                    ?: DataSourceMode.SIMULATOR,
+                    ?: UserPreferences.DEFAULT.dataSourceMode,
                 obdAdapterAddress = p[Keys.obdAddress],
                 obdAdapterName = p[Keys.obdName],
                 obdFastPollMs = p[Keys.obdFastPoll] ?: UserPreferences.DEFAULT.obdFastPollMs,
@@ -73,6 +74,7 @@ class UserPreferencesRepository @Inject constructor(
                 sportMaxBoostPsi = p[Keys.sportBoost] ?: UserPreferences.DEFAULT.sportMaxBoostPsi,
                 sportWhistleUri = p[Keys.sportWhistle],
                 sportBlowOffUri = p[Keys.sportBlowOff],
+                technicalMode = p[Keys.technicalMode] ?: false,
             )
         }
 
@@ -88,6 +90,7 @@ class UserPreferencesRepository @Inject constructor(
     suspend fun setAnimationsEnabled(enabled: Boolean) = dataStore.edit { it[Keys.animations] = enabled }
     suspend fun setTankLiters(liters: Double) = dataStore.edit { it[Keys.tankLiters] = liters }
     suspend fun setAutostartOnBoot(enabled: Boolean) = dataStore.edit { it[Keys.autostart] = enabled }
+    suspend fun setTechnicalMode(enabled: Boolean) = dataStore.edit { it[Keys.technicalMode] = enabled }
     suspend fun setSportSoundEnabled(enabled: Boolean) = dataStore.edit { it[Keys.sportSound] = enabled }
     suspend fun setSportVolume(volume: Double) = dataStore.edit { it[Keys.sportVolume] = volume.coerceIn(0.0, 1.0) }
     suspend fun setSportMaxBoostPsi(psi: Double) = dataStore.edit { it[Keys.sportBoost] = psi }

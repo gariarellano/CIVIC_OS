@@ -27,7 +27,8 @@
 - [x] Explorador de datos Honda de sólo lectura (servicio 22) y escáner de identificadores
 - [x] Cronómetro de 0 a 100 km/h
 - [x] Se quitó la sección de neumáticos: el Civic 2013 usa TPMS indirecto (sin sensores de presión)
-- [ ] Confirmar en el auto la temperatura del ATF (22 2201) y buscar marcha y vida del aceite
+- [x] Temperatura del ATF (22 2201), palanca, freno y A/C leídos en el auto (ver `docs/HALLAZGOS_HONDA.md`)
+- [ ] Buscar la marcha real (1 a 5) y la vida del aceite
 
 ## Fase 1.7 — Interfaz comercial (hecho, v0.12)
 - [x] Menú de 6 secciones (Inicio, Sport, Salud, Viajes, Media, Apps) y Ajustes
@@ -36,6 +37,15 @@
 - [x] Laboratorio Honda y simulador en Ajustes → Modo técnico
 - [ ] PIN para el Modo técnico
 - [ ] Nombre comercial propio (Civic y Honda son marcas de Honda) y perfiles de vehículo
+
+## Fase 1.8 — Producto final (v0.13)
+- [x] Datos Honda en vivo y códigos de las bolsas de aire
+- [x] Rediseño completo (`docs/DISENO.md`) y herramientas técnicas detrás de un interruptor
+- [x] Kilometraje con el contador del auto
+- [x] Mapa con la calle actual (`StreetMatcher`, OpenStreetMap)
+- [ ] Mapa completo de Michoacán guardado en el estéreo
+- [ ] Confirmar la unidad de la presión del A/C y comparar la temperatura de la transmisión con otro medidor
+- [ ] Probar la v0.13 en el estéreo y en el auto
 
 ## Fase 2 — Asistente y aplicaciones
 - CIVIC AI con comandos locales y Text-to-Speech

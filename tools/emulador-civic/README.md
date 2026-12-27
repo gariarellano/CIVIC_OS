@@ -58,7 +58,7 @@ pantalla.
 
 ## 4. Qué probar
 
-1. **Prueba de velocidad (lo que falló en el auto):** Vehículo → Datos Honda → *Medir 20 s*.
+1. **Prueba de velocidad (lo que falló en el auto):** Ajustes → Modo técnico → Laboratorio Honda → *Medir 20 s*.
    Con la v0.10.1 deben salir lecturas válidas (alrededor de 20 a 25 por segundo) y 0 % de fallas.
 2. Haz primero una consulta del **Laboratorio Honda** (ruta *Motor · DA0E (29 bits)*) y después la
    prueba de velocidad. Antes de la v0.10.1 eso dejaba todo en NO DATA.
@@ -77,13 +77,18 @@ pantalla.
 | `falla P0301` | Enciende el Check Engine con ese código (puedes agregar varios) |
 | `borrar` | Borra los códigos |
 | `bus11` / `bus29` | Cambia el auto a CAN de 11 o 29 bits (para comparar; aplica al reconectar) |
+| `palanca D3` / `palanca auto` | Fija la palanca o la deja automática |
+| `aire on` / `aire off` | Prende o apaga el aire acondicionado |
 | `estado` | RPM, velocidad, temperatura y peticiones por segundo |
 | `detalle` | Muestra cada comando y su respuesta |
 | `salir` | Cierra el emulador |
 
 Opciones al arrancar (`python civic_emulador.py --help`): `--puerto`, `--escenario`,
 `--falla P0420`, `--bus 11`, `--latencia 35` (ms por respuesta), `--barometrica 78` (para
-simular la altura de la CDMX), `--detalle`.
+simular la altura de la CDMX), `--detalle`, `--palanca P`, `--aire`, `--sin-perdidas`.
+
+Como el escáner real, entrega máximo 5 tramas por respuesta y a veces pierde la segunda; `--sin-perdidas` lo
+evita. También contesta el módulo de bolsas de aire (53) con un código guardado B0002-13.
 
 ## 5. Si el estéreo no conecta
 

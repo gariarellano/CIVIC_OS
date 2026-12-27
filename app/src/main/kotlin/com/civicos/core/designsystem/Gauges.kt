@@ -8,12 +8,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,117 +15,113 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /**
- * Indicador circular animado (velocímetro / tacómetro).
- * Si [value] es nulo se muestra "N/D" y el arco queda vacío.
+ * Arco de segmentos que cruza toda la pantalla, como el tacómetro del S2000: cada
+ * segmento es más largo que el anterior, así la fuerza se ve antes de leer el número.
+ * Sólo dibuja en Canvas; la animación no recompone la pantalla.
+ *
+ * @param fraction lectura de 0 a 1, o null si no hay dato (arco apagado).
+ * @param zero fracción donde empieza a llenarse (el 0 psi del turbo no está en la orilla).
+ * @param hotFrom fracción donde empieza la zona alta.
+ * @param marks rótulos junto al arco: posición de 0 a 1 y texto.
  */
 @Composable
-fun ArcGauge(
-    value: Float?,
-    maxValue: Float,
-    valueText: String,
-    unit: String,
-    label: String,
+fun SweepArch(
+    fraction: Float?,
+    marks: List<Pair<Float, String>>,
     modifier: Modifier = Modifier,
+    zero: Float = 0f,
+    hotFrom: Float = 1f,
     color: Color = CivicTheme.colors.primary,
-    dangerFrom: Float? = null,
-    tickCount: Int = 9,
-    /** Barrido de la aguja hasta el máximo y de regreso (presentación al abrir la app). */
+    hotColor: Color = CivicTheme.colors.danger,
+    segments: Int = 72,
+    /** Largo de los segmentos; 1 es el del tablero. */
+    thickness: Float = 1f,
+    /** Barrido completo de presentación al abrir la app. */
     startupSweep: Boolean = false,
 ) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
-    val target = ((value ?: 0f) / maxValue).coerceIn(0f, 1f)
-    // Interpolación suave de la aguja entre lecturas (el OBD2 llega en saltos).
-    val smooth by animateFloatAsState(
+    val target = (fraction ?: zero).coerceIn(0f, 1f)
+    val smooth = animateFloatAsState(
         targetValue = target,
         animationSpec = if (animate) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow) else snap(),
-        label = "gauge",
+        label = "arch",
     )
-    val sweep = remember { Animatable(0f) }
+    val sweep = remember { Animatable(zero) }
     var sweeping by remember { mutableStateOf(startupSweep && animate) }
     val latestTarget by rememberUpdatedState(target)
     LaunchedEffect(Unit) {
         if (sweeping) {
-            delay(350)
-            sweep.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
-            // Regresa hasta la lectura actual para que no haya salto al terminar.
-            sweep.animateTo(latestTarget, tween(550, easing = FastOutSlowInEasing))
+            delay(300)
+            sweep.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+            sweep.animateTo(latestTarget, tween(600, easing = FastOutSlowInEasing))
             sweeping = false
         }
     }
-    val inRedline = value != null && dangerFrom != null && value >= dangerFrom
-    val redPulse = if (inRedline) rememberBlink(true, periodMs = 380) else 1f
-    Box(modifier = modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val fraction = if (sweeping) sweep.value else smooth
-            val strokeWidth = size.minDimension * 0.07f
-            val inset = strokeWidth / 2 + size.minDimension * 0.04f
-            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-            val topLeft = Offset(inset, inset)
-            val start = 150f
-            val sweepAngle = 240f
-            drawArc(
-                color = colors.outline.copy(alpha = 0.6f), startAngle = start, sweepAngle = sweepAngle, useCenter = false,
-                topLeft = topLeft, size = arcSize, style = Stroke(strokeWidth, cap = StrokeCap.Round),
-            )
-            if (dangerFrom != null) {
-                val dangerStart = start + sweepAngle * (dangerFrom / maxValue)
-                // En zona roja la franja pulsa (parpadeo rápido) para llamar la atención.
-                val dangerAlpha = if (inRedline) 0.35f + 0.6f * redPulse else 0.35f
-                drawArc(
-                    color = colors.danger.copy(alpha = dangerAlpha), startAngle = dangerStart,
-                    sweepAngle = start + sweepAngle - dangerStart, useCenter = false,
-                    topLeft = topLeft, size = arcSize, style = Stroke(strokeWidth, cap = StrokeCap.Butt),
-                )
-            }
-            if ((value != null || sweeping) && fraction > 0.001f) {
-                val active = if (inRedline) colors.danger else color
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(active.copy(alpha = 0.5f), active, active.copy(alpha = 0.5f))),
-                    startAngle = start, sweepAngle = sweepAngle * fraction, useCenter = false,
-                    topLeft = topLeft, size = arcSize, style = Stroke(strokeWidth, cap = StrokeCap.Round),
-                )
-                // Punta de la aguja: un punto brillante al final del arco.
-                val tipAngle = Math.toRadians((start + sweepAngle * fraction).toDouble())
-                val arcRadius = arcSize.width / 2
-                val c = Offset(size.width / 2, size.height / 2)
-                val tip = Offset(c.x + (arcRadius * cos(tipAngle)).toFloat(), c.y + (arcRadius * sin(tipAngle)).toFloat())
-                drawCircle(Color.White.copy(alpha = 0.25f), radius = strokeWidth * 0.95f, center = tip)
-                drawCircle(Color.White, radius = strokeWidth * 0.42f, center = tip)
-            }
-            // Marcas
-            val radius = min(size.width, size.height) / 2 - inset - strokeWidth * 1.2f
-            val center = Offset(size.width / 2, size.height / 2)
-            for (i in 0 until tickCount) {
-                val angle = Math.toRadians((start + sweepAngle * i / (tickCount - 1)).toDouble())
-                val outer = Offset(center.x + (radius * cos(angle)).toFloat(), center.y + (radius * sin(angle)).toFloat())
-                val inner = Offset(center.x + ((radius - strokeWidth * 0.6f) * cos(angle)).toFloat(), center.y + ((radius - strokeWidth * 0.6f) * sin(angle)).toFloat())
-                drawLine(colors.secondaryText.copy(alpha = 0.5f), inner, outer, strokeWidth = 2f)
-            }
+    val hot = fraction != null && hotFrom < 1f && fraction >= hotFrom
+    val pulse = if (hot) rememberBlink(true, periodMs = 180) else 1f
+    val measurer = rememberTextMeasurer()
+    val markStyle = figureStyle(24.sp)
+    val layouts = remember(marks, markStyle) { marks.map { (at, text) -> at to measurer.measure(text, markStyle) } }
+    Canvas(modifier) {
+        val reading = if (sweeping) sweep.value else smooth.value
+        val lit = fraction != null || sweeping
+        val rx = size.width / 2 - 6.dp.toPx()
+        val ry = size.height - 10.dp.toPx()
+        val cx = size.width / 2
+        val cy = size.height
+        // De izquierda a derecha pasando por arriba, sin llegar a la horizontal.
+        fun direction(at: Float): Offset {
+            val angle = Math.toRadians((ARCH_START + (ARCH_END - ARCH_START) * at).toDouble())
+            return Offset(cos(angle).toFloat(), sin(angle).toFloat())
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(valueText, style = MaterialTheme.typography.displayMedium, color = colors.text, fontWeight = FontWeight.Light)
-            Text(unit, style = MaterialTheme.typography.labelMedium, color = colors.secondaryText)
-            Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = colors.secondaryText.copy(alpha = 0.7f))
+        val width = (size.width * 1.35f / segments) * 0.62f
+        for (i in 0 until segments) {
+            val at = (i + 0.5f) / segments
+            val d = direction(at)
+            val length = ((16f + 40f * at) * thickness).dp.toPx()
+            val outer = Offset(cx + rx * d.x, cy + ry * d.y)
+            val inner = Offset(cx + (rx - length) * d.x, cy + (ry - length) * d.y)
+            val on = lit && if (reading >= zero) at in zero..reading else at in reading..zero
+            val isHot = at >= hotFrom
+            val c = when {
+                on && isHot -> hotColor.copy(alpha = pulse)
+                on -> color
+                isHot -> hotColor.copy(alpha = 0.32f)
+                else -> colors.outline.copy(alpha = 0.55f)
+            }
+            drawLine(c, inner, outer, strokeWidth = width)
+        }
+        layouts.forEach { (at, layout) ->
+            val d = direction(at)
+            val gap = ((16f + 40f * at) * thickness + 24f).dp.toPx()
+            val c = Offset(cx + (rx - gap) * d.x, cy + (ry - gap) * d.y)
+            drawText(
+                layout, color = if (at >= hotFrom) hotColor else colors.secondaryText,
+                topLeft = Offset(c.x - layout.size.width / 2, c.y - layout.size.height / 2),
+            )
         }
     }
 }
+
+private const val ARCH_START = 188f
+private const val ARCH_END = 352f
 
 /** Gráfica de línea sencilla y ligera (sin dependencias externas). */
 @Composable

@@ -54,7 +54,7 @@ CIVIC_PIDS = [
 ]
 
 # Direcciones en 29 bits (la herramienta es F1). El motor de Honda es 0E y la transmisión 1D.
-ECM, TCM, TESTER = 0x0E, 0x1D, 0xF1
+ECM, TCM, SRS, TESTER = 0x0E, 0x1D, 0x53, 0xF1
 FUNCTIONAL_29 = 0x18DB33F1
 # En 11 bits (sólo con --bus 11): 7DF funcional, 7E0 motor, respuesta 7E8.
 FUNCTIONAL_11, ECM_11_REQ, ECM_11_RESP = 0x7DF, 0x7E0, 0x7E8
@@ -78,6 +78,13 @@ HONDA_DIDS = {
     },
     TCM: {},
 }
+
+# Datos vivos del Civic (26 de diciembre de 2026). Largos y bytes según docs/HALLAZGOS_HONDA.md.
+LEVER = {"P": (0x80, 0x00), "R": (0x40, 0x00), "N": (0x20, 0x00), "D": (0x10, 0x00),
+         "D3": (0x00, 0x20), "2": (0x00, 0x10), "1": (0x00, 0x08)}
+# El escáner real entrega como máximo 5 tramas por respuesta y a veces pierde la 21.
+MAX_FRAMES = 5
+LOSE_FIRST_CF = 0.35
 
 VIN = "EMULADORCIVIC2013"  # 17 caracteres, claramente falso.
 
@@ -127,6 +134,11 @@ class Civic:
         self.o2_phase = 0.0
         self.last = time.monotonic()
         self.cat_temp = ambient_c
+        self.atf = ambient_c
+        self.lever = None          # None = automática según el escenario
+        self.ac = False
+        self.ac_pressure = 741.0
+        self.airbag = [(0x80, 0x02, 0x13, 0x08)]  # B0002-13 guardado, como en el auto
 
     # --- simulación -------------------------------------------------------
     def set_scenario(self, scenario):
@@ -178,6 +190,8 @@ class Civic:
             now = time.monotonic()
             dt = min(now - self.last, 1.0)
             self.last = now
+            self.atf += ((82.0 if self.running else self.ambient) - self.atf) * dt / 200.0
+            self.ac_pressure += ((1351.0 if self.ac and self.running else 741.0) - self.ac_pressure) * min(1.0, dt / 5.0)
             if not self.running:
                 self.rpm = 0.0
                 self.speed = 0.0
@@ -342,6 +356,33 @@ class Civic:
         with self.lock:
             return 14.2 + random.uniform(-0.1, 0.1) if self.running else 12.4 + random.uniform(-0.05, 0.05)
 
+    def honda_live(self, did):
+        """Bloques Honda que cambian: palanca y freno, A/C, presión del A/C y transmisión."""
+        with self.lock:
+            if did == 0x2221:
+                data = [0x00] * 36
+                pos = self.lever or ("D" if self.scenario == "manejo" else "P")
+                data[13], data[15] = LEVER[pos]
+                data[5] = data[13]
+                braking = self.scenario == "manejo" and self.throttle == 0.0
+                data[25] = 0x40 if braking else 0x00
+                return data
+            if did == 0x2610:
+                data = [0x00] * 54
+                data[11] = int(self.coolant + 40)
+                data[32] = 0x03 if self.ac and self.running else 0x00
+                return data
+            if did == 0x2613:
+                data = list(HONDA_DIDS[ECM][0x2613])
+                p = int(self.ac_pressure)
+                data[15], data[16] = p >> 8, p & 0xFF
+                return data
+            if did == 0x2201:
+                data = [0xFF] * 36
+                data[26] = int(self.atf + 40)
+                return data
+            return None
+
     def dtc_bytes(self):
         with self.lock:
             out = [len(self.dtcs)]
@@ -379,8 +420,9 @@ class Civic:
 class Elm327:
     """Estado de un ELM327 v2.1 y la lógica de encabezados CAN."""
 
-    def __init__(self, car, bus_bits=29, latency_ms=35, verbose=False):
+    def __init__(self, car, bus_bits=29, latency_ms=35, verbose=False, lossy=True):
         self.car = car
+        self.lossy = lossy
         self.bus_bits = bus_bits
         self.latency_ms = latency_ms
         self.verbose = verbose
@@ -571,7 +613,7 @@ class Elm327:
                 return [ECM]
             if (can_id >> 16) == 0x18DA and (can_id & 0xFF) == TESTER:
                 ecu = (can_id >> 8) & 0xFF
-                return [ecu] if ecu in (ECM, TCM) else []
+                return [ecu] if ecu in (ECM, TCM, SRS) else []
             return []
         if can_id == FUNCTIONAL_11:
             return [ECM]
@@ -593,6 +635,10 @@ class Elm327:
     def ecu_answer(self, ecu, req):
         """Respuesta (bytes del servicio) de una computadora, o None si no contesta."""
         mode = req[0]
+        if ecu == SRS:
+            if req == [0x19, 0x02, 0xFF]:
+                return [0x59, 0x02, 0xFF] + [b for dtc in self.car.airbag for b in dtc]
+            return [0x7F, mode, 0x11]
         if ecu == TCM:
             if mode == 0x22 and len(req) == 3:
                 did = (req[1] << 8) | req[2]
@@ -632,7 +678,7 @@ class Elm327:
             return None
         if mode == 0x22 and len(req) == 3:
             did = (req[1] << 8) | req[2]
-            data = HONDA_DIDS[ECM].get(did)
+            data = self.car.honda_live(did) or HONDA_DIDS[ECM].get(did)
             return [0x62, req[1], req[2]] + data if data else [0x7F, 0x22, 0x31]
         return [0x7F, mode, 0x11]  # servicio no soportado
 
@@ -659,6 +705,11 @@ class Elm327:
             out = [hdr + sep + self.fmt([0x10 | (n >> 8), n & 0xFF] + chunks[0])]
             for i, c in enumerate(chunks[1:], start=1):
                 out.append(hdr + sep + self.fmt([0x20 | (i & 0x0F)] + c + [0x55] * (7 - len(c))))
+            if self.lossy:
+                # Igual que el escáner real: a veces no entrega la trama 21 y nunca más de 5.
+                if len(out) > 1 and random.random() < LOSE_FIRST_CF:
+                    del out[1]
+                out = out[:MAX_FRAMES]
             return out
         out = ["%03X" % n]
         for i, c in enumerate(chunks):
@@ -669,7 +720,7 @@ class Elm327:
 class Handler(socketserver.BaseRequestHandler):
     def handle(self):
         server = self.server
-        elm = Elm327(server.car, server.bus_bits, server.latency_ms, server.verbose)
+        elm = Elm327(server.car, server.bus_bits, server.latency_ms, server.verbose, server.lossy)
         peer = "%s:%d" % self.client_address
         print("[+] Conectado: %s" % peer)
         self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -717,6 +768,8 @@ HELP = """Comandos de esta ventana:
   estacionado   motor encendido en ralentí, 0 km/h
   apagado       llave en ON con el motor apagado (RPM 0)
   falla P0420   enciende el Check Engine con ese código (puedes poner varios)
+  palanca D3    mueve la palanca (P R N D D3 2 1; "palanca auto" la suelta)
+  aire on|off   enciende o apaga el aire acondicionado
   borrar        borra los códigos (como si lo hiciera un escáner)
   bus11 / bus29 cambia el auto a CAN de 11 o 29 bits (para comparar)
   detalle       muestra o esconde cada comando y respuesta
@@ -746,6 +799,12 @@ def console(server):
                 print("Check Engine encendido con " + parts[1].upper())
             except (ValueError, IndexError):
                 print("Código no válido. Ejemplo: falla P0420")
+        elif c == "palanca" and len(parts) > 1 and (parts[1].upper() in LEVER or parts[1] == "auto"):
+            car.lever = None if parts[1] == "auto" else parts[1].upper()
+            print("Palanca: " + parts[1].upper())
+        elif c == "aire" and len(parts) > 1:
+            car.ac = parts[1] == "on"
+            print("Aire acondicionado " + ("encendido" if car.ac else "apagado"))
         elif c == "borrar":
             car.clear_faults()
             print("Códigos borrados")
@@ -779,6 +838,9 @@ def main(argv=None):
     p.add_argument("--temp-ambiente", type=float, default=24.0, help="Temperatura inicial del motor y del aire (°C)")
     p.add_argument("--barometrica", type=int, default=101, help="Presión barométrica en kPa (CDMX ronda 78)")
     p.add_argument("--detalle", action="store_true", help="Imprime cada comando y su respuesta")
+    p.add_argument("--palanca", choices=list(LEVER), help="Posición fija de la palanca (si no, P estacionado y D en manejo)")
+    p.add_argument("--aire", action="store_true", help="Empieza con el aire acondicionado encendido")
+    p.add_argument("--sin-perdidas", action="store_true", help="Entrega todas las tramas (el escáner real pierde algunas)")
     p.add_argument("--sin-consola", action="store_true", help="No leer comandos del teclado")
     args = p.parse_args(argv)
 
@@ -799,6 +861,9 @@ def main(argv=None):
     server.latency_ms = args.latencia
     server.verbose = args.detalle
     server.stats_count = 0
+    server.lossy = not args.sin_perdidas
+    car.lever = args.palanca
+    car.ac = args.aire
 
     print("=" * 66)
     print(" Emulador Civic LX 2013 · %s · CAN %d bits · DATOS SIMULADOS" % (ELM_VERSION, args.bus))

@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HealthScoreTest {
+    @Test
+    fun `an airbag code lowers the score without turning on check engine`() {
+        val live = VehicleSnapshot(source = DataSourceType.OBD_BLUETOOTH, checkEngineOn = false)
+        val s = HealthScore.evaluate(live, emptySet(), ChargingAssessment.CHARGING_NORMAL, null, airbagCodes = 1)
+        assertEquals(85, s.value)
+        assertEquals(listOf("Código guardado en las bolsas de aire"), s.reasons)
+    }
+
     private val live = VehicleSnapshot(source = DataSourceType.SIMULATOR)
 
     @Test

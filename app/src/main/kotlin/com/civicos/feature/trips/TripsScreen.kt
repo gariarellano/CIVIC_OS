@@ -43,6 +43,7 @@ import com.civicos.core.designsystem.InfoBanner
 import com.civicos.core.designsystem.MetricTile
 import com.civicos.core.designsystem.SectionTitle
 import com.civicos.core.designsystem.StatusPill
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.FuelEconomy
 import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.UnitFormatter
@@ -72,7 +73,7 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Flujo de combustible: ${UnitFormatter.decimal(s.fuelRateLitersPerHour, 2, " L/h")} · MAF: ${UnitFormatter.decimal(s.mafGramsPerSecond, 1, " g/s")}",
+                    "Gastando ${UnitFormatter.decimal(s.fuelRateLitersPerHour, 2, " L/h")}",
                     style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
             }
@@ -89,7 +90,7 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Combustible: ${UnitFormatter.decimal(trip.fuelLiters, 2, " L")} · Ralentí: ${UnitFormatter.duration(trip.idleMs)}",
+                        "Combustible: ${UnitFormatter.decimal(trip.fuelLiters, 2, " L")}. Ralentí: ${UnitFormatter.duration(trip.idleMs)}",
                         style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText, maxLines = 1,
                     )
                     Text(
@@ -115,7 +116,7 @@ fun TripsScreen(state: VehicleUiState, viewModel: TripsViewModel = hiltViewModel
         }
 
         InfoBanner(
-            "El consumo se calcula con el sensor de flujo de aire (MAF) suponiendo mezcla 14.7:1. Es una estimación: compárala con un llenado de tanque para validarla.",
+            "El consumo es una estimación con el aire que entra al motor. Compárala con un llenado de tanque.",
             colors.accent, Icons.Outlined.Info,
         )
 
@@ -146,7 +147,7 @@ private fun TripRow(trip: TripEntity, state: VehicleUiState, onDelete: () -> Uni
     val kmPerL = FuelEconomy.averageKmPerLiter(trip.distanceKm, trip.fuelLiters)
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(230.dp)) {
-            Text(TimeFormat.dateTime(trip.startMs), color = colors.text, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            Text(TimeFormat.dateTime(trip.startMs), color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Medium)
             Text(UnitFormatter.duration(trip.endMs - trip.startMs), color = colors.secondaryText, fontSize = 16.sp)
         }
         RowValue("${UnitFormatter.decimal(UnitFormatter.convertDistance(trip.distanceKm, units.distance), 1)} ${units.distance.symbol}", "Distancia")
@@ -154,7 +155,7 @@ private fun TripRow(trip: TripEntity, state: VehicleUiState, onDelete: () -> Uni
         RowValue(UnitFormatter.decimal(trip.fuelLiters, 2, " L"), "Combustible")
         RowValue("${UnitFormatter.speed(trip.maxSpeedKmh, units.speed)} ${units.speed.symbol}", "Vel. máx.")
         Spacer(Modifier.weight(1f))
-        if (trip.simulated) StatusPill("SIMULADO", colors.warning)
+        if (trip.simulated) StatusPill("DATOS SIMULADOS", colors.warning)
         Spacer(Modifier.width(10.dp))
         Icon(
             Icons.Outlined.DeleteOutline, contentDescription = "Borrar viaje", tint = colors.secondaryText,
@@ -167,7 +168,7 @@ private fun TripRow(trip: TripEntity, state: VehicleUiState, onDelete: () -> Uni
 private fun RowValue(value: String, label: String) {
     val colors = CivicTheme.colors
     Column(Modifier.width(150.dp)) {
-        Text(value, color = colors.text, fontSize = 20.sp, maxLines = 1)
-        Text(label, color = colors.secondaryText, fontSize = 15.sp)
+        Text(value, color = colors.text, style = figureStyle(26.sp), maxLines = 1)
+        Text(label, color = colors.secondaryText, fontSize = 16.sp)
     }
 }

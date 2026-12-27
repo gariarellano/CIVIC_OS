@@ -44,6 +44,7 @@ class Elm327Connection(
 
     /** Regresa el encabezado y el filtro a los normales del bus. */
     suspend fun restoreDefaultHeader(): Elm327Response = queue.withLock {
+        executeLocked("ATH0", DEFAULT_TIMEOUT_MS)
         executeLocked("ATCRA", DEFAULT_TIMEOUT_MS)
         executeLocked(defaultHeaderCommand, DEFAULT_TIMEOUT_MS)
     }
@@ -112,6 +113,35 @@ class Elm327Connection(
     }
 
     /**
+     * Varias consultas seguidas a una sola computadora en un bus de 29 bits que
+     * ya está activo. No cambia el protocolo, así que cuesta mucho menos que
+     * [executeOnRoute] y sirve para el sondeo continuo. Regresa el encabezado y
+     * el filtro normales antes de soltar la cola.
+     */
+    suspend fun executeDirect(
+        header: String,
+        receiveFilter: String,
+        commands: List<String>,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    ): List<Elm327Response> {
+        if (!is29BitBus) return commands.map { Elm327Response.NoData }
+        val setup = listOf("ATSH$header", "ATCRA$receiveFilter", "ATH1")
+        val restore = listOf("ATH0", "ATCRA", defaultHeaderCommand)
+        (setup + commands + restore).forEach { ReadOnlyCommandPolicy.requireAllowed(it) }
+        return queue.withLock {
+            try {
+                for (c in setup) {
+                    val r = executeLocked(c, DEFAULT_TIMEOUT_MS)
+                    if (r !is Elm327Response.Data) return@withLock commands.map { r }
+                }
+                commands.map { executeLocked(it, timeoutMs) }
+            } finally {
+                for (c in restore) executeLocked(c, DEFAULT_TIMEOUT_MS)
+            }
+        }
+    }
+
+    /**
      * Borra los códigos de falla y apaga la luz Check Engine (modo 04).
      * Es el único comando que no es de lectura y sólo se envía con la
      * confirmación explícita del usuario. También reinicia los monitores de
@@ -155,7 +185,14 @@ class Elm327Connection(
      */
     suspend fun initialize(onStep: (String) -> Unit = {}): Elm327Protocol? {
         onStep("Reiniciando adaptador (ATZ)")
-        val reset = execute("ATZ", RESET_TIMEOUT_MS)
+        var reset = execute("ATZ", RESET_TIMEOUT_MS)
+        if (reset is Elm327Response.Timeout) {
+            // Algunos clones se quedan mudos al reabrir el puerto y despiertan al repetir ATRV.
+            onStep("Despertando el adaptador")
+            if (execute("ATRV") !is Elm327Response.Timeout || execute("ATRV") !is Elm327Response.Timeout) {
+                reset = execute("ATZ", RESET_TIMEOUT_MS)
+            }
+        }
         if (reset is Elm327Response.Timeout) throw ObdTransportException("El adaptador no respondió a ATZ")
         adapterVersion = (reset as? Elm327Response.Data)?.lines?.firstOrNull { it.contains("ELM") }
 
@@ -173,7 +210,16 @@ class Elm327Connection(
         }
 
         onStep("Buscando protocolo del vehículo (0100)")
-        when (val probe = execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS)) {
+        var probe = execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS)
+        if (probe !is Elm327Response.Data) {
+            // La búsqueda automática a veces falla en el Civic; se intenta directo con su protocolo.
+            onStep("Probando CAN de 29 bits")
+            if (execute("ATSP7") is Elm327Response.Data) {
+                val direct = execute("0100", PROTOCOL_SEARCH_TIMEOUT_MS)
+                if (direct is Elm327Response.Data) probe = direct
+            }
+        }
+        when (probe) {
             is Elm327Response.Data -> Unit
             is Elm327Response.Error -> throw ObdTransportException(probe.type.description)
             Elm327Response.NoData -> throw ObdTransportException("La ECU no respondió (¿encendido en ON?)")

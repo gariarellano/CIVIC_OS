@@ -3,6 +3,7 @@ package com.civicos.vehicle.simulator
 import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.DiagnosticTroubleCode
 import com.civicos.core.model.DtcKind
+import com.civicos.core.model.DtcModule
 import com.civicos.core.model.GearPosition
 import com.civicos.core.model.TirePosition
 import com.civicos.core.model.TireStatus
@@ -110,5 +111,13 @@ class SimulatorEngineTest {
         assertEquals(4, source.readings.value.size)
         source.stop()
         assertEquals(VehicleSnapshot.EMPTY, source.snapshot.value)
+    }
+
+    @Test
+    fun `airbag codes stay out of the engine diagnostics`() {
+        val airbag = DiagnosticTroubleCode("B0002", DtcKind.STORED, module = DtcModule.AIRBAG)
+        val controls = SimulatorControls(injectedDtcs = listOf(airbag, DiagnosticTroubleCode("P0300", DtcKind.STORED)))
+        assertEquals(listOf("P0300"), controls.engineDtcs.map { it.code })
+        assertTrue(SimulatorControls(injectedDtcs = listOf(airbag)).engineDtcs.isEmpty())
     }
 }

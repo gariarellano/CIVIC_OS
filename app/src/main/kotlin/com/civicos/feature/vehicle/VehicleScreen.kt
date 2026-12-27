@@ -23,17 +23,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.civicos.core.designsystem.CivicPalette
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.OptionSelector
+import com.civicos.core.designsystem.figureStyle
 import com.civicos.feature.battery.BatteryScreen
 import com.civicos.feature.diagnostics.DiagnosticsScreen
 import com.civicos.feature.health.HealthSummaryScreen
@@ -51,15 +46,7 @@ fun SportHubScreen(state: VehicleUiState, initialTab: SportTab) {
         tabs = SportTab.entries,
         initialTab = initialTab,
         label = { it.label },
-        title = {
-            Text(
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = CivicTheme.colors.text)) { append("SPORT ") }
-                    withStyle(SpanStyle(color = CivicPalette.Primary)) { append("MODE") }
-                },
-                fontSize = 28.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic, letterSpacing = 3.sp,
-            )
-        },
+        title = "Sport",
     ) { tab ->
         when (tab) {
             SportTab.DASHBOARD -> SportScreen(state)
@@ -77,7 +64,7 @@ fun HealthHubScreen(state: VehicleUiState, initialTab: HealthTab) {
         initialTab = selected,
         label = { it.label },
         onTabChange = { selected = it },
-        title = { Text("Salud del auto", color = CivicTheme.colors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold) },
+        title = "Salud del auto",
     ) { tab ->
         when (tab) {
             HealthTab.SUMMARY -> HealthSummaryScreen(state, onOpenTab = { selected = it })
@@ -88,13 +75,13 @@ fun HealthHubScreen(state: VehicleUiState, initialTab: HealthTab) {
     }
 }
 
-/** Pestañas grandes arriba, título de la sección a la derecha y contenido con transición lateral. */
+/** Pestañas grandes arriba, título de la sección a la izquierda y contenido con transición lateral. */
 @Composable
 private fun <T : Enum<T>> TabbedSection(
     tabs: List<T>,
     initialTab: T,
     label: (T) -> String,
-    title: @Composable () -> Unit,
+    title: String,
     onTabChange: ((T) -> Unit)? = null,
     content: @Composable (T) -> Unit,
 ) {
@@ -104,9 +91,8 @@ private fun <T : Enum<T>> TabbedSection(
     val select: (T) -> Unit = { if (onTabChange != null) onTabChange(it) else own = it }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = CivicTheme.colors.text, style = figureStyle(42.sp), modifier = Modifier.weight(1f))
             OptionSelector(options = tabs, selected = tab, label = label, onSelect = select)
-            Spacer(Modifier.weight(1f))
-            title()
         }
         Spacer(Modifier.height(12.dp))
         val animate = LocalAnimationsEnabled.current

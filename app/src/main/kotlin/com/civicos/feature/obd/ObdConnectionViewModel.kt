@@ -121,6 +121,10 @@ class ObdConnectionViewModel @Inject constructor(
         viewModelScope.launch { preferences.setDataSourceMode(DataSourceMode.SIMULATOR) }
     }
 
+    fun useCar() {
+        viewModelScope.launch { preferences.setDataSourceMode(DataSourceMode.OBD_BLUETOOTH) }
+    }
+
     fun reconnect() = repository.reconnect()
     fun disconnect() = repository.disconnect()
     fun clearLog() = repository.obdLog.clear()

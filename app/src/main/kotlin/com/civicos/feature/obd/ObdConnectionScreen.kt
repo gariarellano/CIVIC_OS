@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
@@ -29,8 +30,13 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Usb
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,13 +66,6 @@ import com.civicos.feature.shell.VehicleUiState
 import com.civicos.vehicle.bluetooth.BluetoothDeviceInfo
 import com.civicos.vehicle.bluetooth.BluetoothPermissions
 import com.civicos.vehicle.obd.ObdLogEntry
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.Usb
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.ui.text.input.KeyboardType
 import com.civicos.vehicle.obd.WifiTcpTransport
 import kotlinx.coroutines.delay
 
@@ -81,6 +81,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
     var hasPermissions by remember { mutableStateOf(BluetoothPermissions.hasAll(context)) }
     var btEnabled by remember { mutableStateOf(viewModel.bluetoothEnabled) }
     val prefs = state.preferences
+    val technical = prefs.technicalMode
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         hasPermissions = BluetoothPermissions.hasAll(context)
@@ -103,17 +104,18 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CivicCard(Modifier.weight(1.4f).fillMaxHeight()) {
-                SectionTitle("Conexión OBD2 (ELM327 Bluetooth, USB o WiFi)")
+                SectionTitle("Conexión con el auto")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    if (prefs.dataSourceMode == DataSourceMode.SIMULATOR) "Fuente activa: simulador (datos NO reales)" else connectionLabel(state.connection),
+                    if (prefs.dataSourceMode == DataSourceMode.SIMULATOR) "Estás viendo DATOS SIMULADOS" else connectionLabel(state.connection),
                     style = MaterialTheme.typography.titleMedium, color = colors.text,
                 )
                 Text(
-                    "Adaptador guardado: " + (prefs.obdAdapterAddress?.let { "${prefs.obdAdapterName ?: "Sin nombre"} · $it" } ?: "ninguno"),
+                    prefs.obdAdapterAddress?.let { "Tu escáner: ${prefs.obdAdapterName ?: "sin nombre"}" + if (technical) " ($it)" else "" }
+                        ?: "Todavía no eliges un escáner. Conéctalo al puerto bajo el volante y escógelo aquí abajo.",
                     style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                 )
-                if (supportedPids.isNotEmpty()) {
+                if (technical && supportedPids.isNotEmpty()) {
                     Text(
                         "PIDs soportados (${supportedPids.size}): " + supportedPids.sorted().joinToString(" ") { "%02X".format(it) },
                         style = MaterialTheme.typography.labelSmall, color = colors.secondaryText,
@@ -124,8 +126,10 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
                     if (prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH) {
                         CivicButton("Reconectar", onClick = viewModel::reconnect, icon = Icons.Outlined.Refresh, enabled = prefs.obdAdapterAddress != null)
                         CivicButton("Desconectar", onClick = viewModel::disconnect, icon = Icons.Outlined.LinkOff, outlined = true)
+                    } else {
+                        CivicButton("Usar mi auto", onClick = viewModel::useCar, icon = Icons.Outlined.Bluetooth)
                     }
-                    CivicButton(
+                    if (technical) CivicButton(
                         "Usar simulador", onClick = viewModel::useSimulator, icon = Icons.Outlined.Science, outlined = true,
                         enabled = prefs.dataSourceMode != DataSourceMode.SIMULATOR,
                     )
@@ -134,7 +138,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
             CivicCard(Modifier.weight(1f).fillMaxHeight()) {
                 SectionTitle("Seguridad")
                 Spacer(Modifier.height(6.dp))
-                InfoBanner("Sólo lectura: nunca escribe en las computadoras del auto. Borrar códigos sólo se hace si tú lo pides en Diagnóstico, con el auto apagado.", colors.success, Icons.Outlined.Security)
+                InfoBanner("Civic OS sólo lee. Lo único que puede borrar son los códigos de falla del motor, y sólo si tú lo pides con el motor apagado.", colors.success, Icons.Outlined.Security)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Empareja el adaptador desde el Bluetooth de Android (PIN 1234 o 0000) y desconéctalo si el auto va a estar apagado mucho tiempo.",
@@ -163,8 +167,8 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
                     Column(Modifier.weight(1f)) {
                         Text(device.label, style = MaterialTheme.typography.titleMedium, color = colors.text)
                         Text(
-                            "Chip ${device.chip} · ${device.address.removePrefix("usb:")}" +
-                                if (device.hasPermission) " · permiso concedido" else " · falta permiso",
+                            (if (technical) "Chip ${device.chip}, ${device.address.removePrefix("usb:")}. " else "") +
+                                if (device.hasPermission) "Listo para usar" else "Android te pedirá permiso",
                             style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,
                         )
                     }
@@ -181,6 +185,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
             savedAddress = prefs.obdAdapterAddress,
             inUse = prefs.dataSourceMode == DataSourceMode.OBD_BLUETOOTH,
             enabled = !state.isMovingWithRealData,
+            technical = technical,
             onConnect = viewModel::selectWifi,
         )
 
@@ -214,21 +219,21 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
                         CivicButton("Actualizar emparejados", onClick = viewModel::refreshBonded, icon = Icons.Outlined.Refresh, outlined = true)
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("EMPAREJADOS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+                    Text("Emparejados", style = MaterialTheme.typography.titleMedium, color = colors.secondaryText)
                     if (bonded.isEmpty()) Text("Ninguno", color = colors.secondaryText, style = MaterialTheme.typography.bodyMedium)
-                    bonded.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress) { viewModel.selectAdapter(it) } }
+                    bonded.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress, technical) { viewModel.selectAdapter(it) } }
                     val newDevices = discovered.filter { d -> bonded.none { it.address == d.address } }
                     if (newDevices.isNotEmpty() || scanning) {
                         Spacer(Modifier.height(8.dp))
-                        Text("ENCONTRADOS", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
-                        newDevices.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress) { viewModel.selectAdapter(it) } }
+                        Text("Encontrados", style = MaterialTheme.typography.titleMedium, color = colors.secondaryText)
+                        newDevices.forEach { DeviceRow(it, it.address == prefs.obdAdapterAddress, technical) { viewModel.selectAdapter(it) } }
                     }
                 }
             }
         }
 
-        CivicCard(Modifier.fillMaxWidth()) {
-            SectionTitle("Registro de comunicación (depuración)") {
+        if (technical) CivicCard(Modifier.fillMaxWidth()) {
+            SectionTitle("Registro de comunicación") {
                 CivicButton("Limpiar", onClick = viewModel::clearLog, icon = Icons.Outlined.DeleteSweep, outlined = true)
             }
             Spacer(Modifier.height(6.dp))
@@ -254,7 +259,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
 }
 
 @Composable
-private fun DeviceRow(device: BluetoothDeviceInfo, selected: Boolean, onClick: () -> Unit) {
+private fun DeviceRow(device: BluetoothDeviceInfo, selected: Boolean, technical: Boolean, onClick: () -> Unit) {
     val colors = CivicTheme.colors
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 8.dp),
@@ -264,19 +269,19 @@ private fun DeviceRow(device: BluetoothDeviceInfo, selected: Boolean, onClick: (
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(device.name ?: "Dispositivo sin nombre", style = MaterialTheme.typography.titleMedium, color = colors.text)
-            Text(device.address, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
+            if (technical) Text(device.address, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
         }
-        if (device.looksLikeObdAdapter) StatusPill("POSIBLE OBD2", colors.primary)
+        if (device.looksLikeObdAdapter) StatusPill("Parece escáner", colors.primary)
         if (selected) {
             Spacer(Modifier.width(6.dp))
-            StatusPill("SELECCIONADO", colors.success)
+            StatusPill("Tu escáner", colors.success)
         }
     }
 }
 
 /** Escáner ELM327 WiFi o el emulador del Civic que corre en la PC (tools/emulador-civic). */
 @Composable
-private fun WifiCard(savedAddress: String?, inUse: Boolean, enabled: Boolean, onConnect: (String, String) -> Boolean) {
+private fun WifiCard(savedAddress: String?, inUse: Boolean, enabled: Boolean, technical: Boolean, onConnect: (String, String) -> Boolean) {
     val colors = CivicTheme.colors
     val saved = savedAddress?.let { WifiTcpTransport.parse(it) }
     var host by remember { mutableStateOf(saved?.first ?: WifiTcpTransport.DEFAULT_HOST) }
@@ -289,13 +294,13 @@ private fun WifiCard(savedAddress: String?, inUse: Boolean, enabled: Boolean, on
         cursorColor = colors.primary,
     )
     CivicCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Escáner WiFi o emulador en la PC") {
+        SectionTitle(if (technical) "Escáner WiFi o emulador en la PC" else "Escáner por WiFi") {
             if (saved != null && inUse) StatusPill("En uso", colors.success)
         }
         Spacer(Modifier.height(6.dp))
         Text(
-            "Los ELM327 WiFi casi siempre son ${WifiTcpTransport.DEFAULT_HOST} puerto ${WifiTcpTransport.DEFAULT_PORT}. " +
-                "Para el emulador del Civic escribe la IP que muestra la ventana del emulador en tu PC " +
+            "Conecta el estéreo a la red WiFi del escáner. Casi siempre es ${WifiTcpTransport.DEFAULT_HOST}, puerto ${WifiTcpTransport.DEFAULT_PORT}. " +
+                if (!technical) "" else "Para el emulador del Civic escribe la IP que muestra la ventana del emulador en tu PC " +
                 "(o ${WifiTcpTransport.ANDROID_EMULATOR_HOST} si usas el emulador de Android Studio). " +
                 "Los datos del emulador son simulados.",
             style = MaterialTheme.typography.bodyMedium, color = colors.secondaryText,

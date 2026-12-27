@@ -48,3 +48,14 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
   vez de por módulo técnico. Las rutas viejas `Routes.vehicle(VehicleTab)` se conservan y llevan a la nueva
   sección. El modo CONFORT / SPORT reutiliza la preferencia `sportSoundEnabled` y cambia `primary` del tema
   sólo dentro del shell. El puntaje de salud vive en `core:model` (`HealthScore`) con pruebas JVM.
+- v0.13: Confort y Sport son dos paletas completas (`DarkCivicColors` / `SportDarkColors`) que el shell cambia; ya no
+  se cambia sólo el acento. `SweepArch` es el único instrumento y lo comparten Inicio, Sport, Salud y la bienvenida.
+- v0.13: `technicalMode` (apagado de fábrica) decide qué se ve, no qué se consulta. La fuente de fábrica es el OBD2.
+- v0.13: los datos Honda se leen con `HondaLivePoller`, menos seguido en movimiento para no frenar las RPM. Cada dato
+  caduca por separado y vuelve a N/D.
+- v0.13: el kilometraje se ancla al PID 0131 (`CounterOdometer`). Un cambio del contador sólo se acepta si dos lecturas
+  seguidas coinciden.
+- v0.13: la calle actual se calcula en el estéreo (`StreetMatcher`) con las calles de un cuadro de 1.3 km bajado una vez
+  de Overpass y guardado. No se usa Nominatim porque su política desaconseja consultas periódicas desde apps, y así
+  tampoco sale la posición exacta del auto. Para una versión comercial hacen falta servidores propios o contratados:
+  los de OpenStreetMap son donados y no tienen garantía.

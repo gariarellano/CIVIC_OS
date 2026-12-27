@@ -40,6 +40,7 @@ enum class StandardPid(
     MAF_AIR_FLOW("10", "Flujo de aire MAF", "g/s", 2, { d -> (256 * d[0] + d[1]) / 100.0 }),
     THROTTLE_POSITION("11", "Posición del acelerador", "%", 1, { d -> d[0] * 100.0 / 255.0 }),
     FUEL_LEVEL("2F", "Nivel de combustible", "%", 1, { d -> d[0] * 100.0 / 255.0 }),
+    DISTANCE_SINCE_CLEAR("31", "Distancia desde que se borraron los códigos", "km", 2, { d -> (256 * d[0] + d[1]).toDouble() }),
     CONTROL_MODULE_VOLTAGE("42", "Voltaje del módulo de control", "V", 2, { d -> (256 * d[0] + d[1]) / 1000.0 }),
     /** Temperatura del aire exterior (sensor ambiente). Solo se consulta si la ECU lo marca como soportado en el bloque 0140. */
     AMBIENT_AIR_TEMP("46", "Temperatura exterior", "°C", 1, { d -> d[0] - 40.0 }),

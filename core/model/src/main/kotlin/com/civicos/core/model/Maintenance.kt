@@ -231,3 +231,35 @@ object OdometerCalculator {
     fun current(baseKm: Double?, savedTripsKm: Double, currentTripKm: Double, offsetKm: Double): Double? =
         baseKm?.let { (it + savedTripsKm + currentTripKm - offsetKm).coerceAtLeast(it) }
 }
+
+/**
+ * Kilometraje apoyado en el contador «km desde que se borraron los códigos» de la computadora,
+ * que avanza aunque Civic OS esté apagado. Cuenta de km en km, así que es aproximado.
+ *
+ * @param anchorKm kilometraje que corresponde a [anchorCounter].
+ * @param lastCounter última lectura vista del contador.
+ * @param needsConfirmation el contador se reinició o saltó: conviene volver a capturar el tablero.
+ */
+data class CounterOdometer(
+    val anchorKm: Double,
+    val anchorCounter: Int,
+    val lastCounter: Int = anchorCounter,
+    val needsConfirmation: Boolean = false,
+) {
+    val km: Double get() = anchorKm + (lastCounter - anchorCounter)
+
+    fun onReading(counter: Int): CounterOdometer = when {
+        // El PID se queda en su tope: a partir de ahí ya no cuenta.
+        counter >= SATURATED -> copy(needsConfirmation = true)
+        // Borraron los códigos o desconectaron la batería: se sigue desde lo último conocido.
+        // Lo recorrido entre la última lectura y el reinicio se perdió, por eso se pide confirmar.
+        counter < lastCounter -> CounterOdometer(anchorKm = km, anchorCounter = 0, lastCounter = counter, needsConfirmation = true)
+        counter - lastCounter > SUSPICIOUS_JUMP_KM -> copy(lastCounter = counter, needsConfirmation = true)
+        else -> copy(lastCounter = counter)
+    }
+
+    companion object {
+        const val SATURATED = 65_535
+        const val SUSPICIOUS_JUMP_KM = 5_000
+    }
+}

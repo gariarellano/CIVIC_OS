@@ -16,7 +16,8 @@ enum class DataSourceMode(val label: String) {
 data class UserPreferences(
     val units: UnitPreferences = UnitPreferences(),
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val dataSourceMode: DataSourceMode = DataSourceMode.SIMULATOR,
+    /** De fábrica espera el escáner: una app terminada no enseña datos inventados. */
+    val dataSourceMode: DataSourceMode = DataSourceMode.OBD_BLUETOOTH,
     val obdAdapterAddress: String? = null,
     val obdAdapterName: String? = null,
     val obdFastPollMs: Long = 250L,
@@ -38,6 +39,8 @@ data class UserPreferences(
     /** Sonidos propios elegidos por el usuario (content://), o null para el sintetizado. */
     val sportWhistleUri: String? = null,
     val sportBlowOffUri: String? = null,
+    /** Muestra las herramientas para investigar el auto (PIDs, registro, simulador, laboratorio). */
+    val technicalMode: Boolean = false,
 ) {
     companion object {
         val POLL_OPTIONS_MS = listOf(250L, 500L, 1000L)

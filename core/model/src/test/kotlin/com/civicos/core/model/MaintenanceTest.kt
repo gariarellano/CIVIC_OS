@@ -112,4 +112,29 @@ class MaintenanceTest {
         // El viaje terminó con 5 km y se guardó.
         assertEquals(120_002.0, OdometerCalculator.current(120_000.0, 5.0, 0.0, 3.0)!!, 0.001)
     }
+
+    @Test
+    fun counterOdometer_addsKmDrivenWithTheAppOff() {
+        val o = CounterOdometer(anchorKm = 150_000.0, anchorCounter = 142).onReading(200)
+        assertEquals(150_058.0, o.km, 0.0)
+        assertEquals(false, o.needsConfirmation)
+    }
+
+    @Test
+    fun counterOdometer_resetKeepsLastKmAndAsksAgain() {
+        val o = CounterOdometer(150_000.0, 142).onReading(160).onReading(3)
+        assertEquals(150_021.0, o.km, 0.0)
+        assertEquals(true, o.needsConfirmation)
+        // Sigue contando después del reinicio.
+        assertEquals(150_028.0, o.onReading(10).km, 0.0)
+        assertEquals(true, o.onReading(10).needsConfirmation)
+    }
+
+    @Test
+    fun counterOdometer_saturatedOrHugeJumpAsksAgain() {
+        val full = CounterOdometer(150_000.0, 142).onReading(65_535)
+        assertEquals(150_000.0, full.km, 0.0)
+        assertEquals(true, full.needsConfirmation)
+        assertEquals(true, CounterOdometer(150_000.0, 142).onReading(9_000).needsConfirmation)
+    }
 }

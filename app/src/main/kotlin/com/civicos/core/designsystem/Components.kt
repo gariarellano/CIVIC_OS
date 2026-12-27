@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import com.civicos.core.model.DataSourceType
 
-val CardShape = RoundedCornerShape(18.dp)
+val CardShape = RoundedCornerShape(12.dp)
 
 @Composable
 fun CivicCard(
@@ -54,7 +54,7 @@ fun CivicCard(
         modifier = modifier
             .clip(CardShape)
             .background(colors.card)
-            .border(1.dp, accent?.copy(alpha = 0.6f) ?: colors.outline.copy(alpha = 0.6f), CardShape)
+            .then(if (accent != null) Modifier.border(2.dp, accent, CardShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
         content = content,
@@ -65,9 +65,9 @@ fun CivicCard(
 fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composable RowScope.() -> Unit = {}) {
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = text.uppercase(),
-            style = MaterialTheme.typography.labelMedium,
-            color = CivicTheme.colors.secondaryText,
+            text = text,
+            style = MaterialTheme.typography.titleLarge,
+            color = CivicTheme.colors.text,
             modifier = Modifier.weight(1f),
         )
         trailing()
@@ -78,10 +78,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: @Composa
 fun StatusPill(text: String, color: Color, modifier: Modifier = Modifier, icon: ImageVector? = null) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.16f))
-            .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.18f))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -97,15 +96,15 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, size: Dp = 8.dp) {
     Box(modifier.size(size).clip(CircleShape).background(color))
 }
 
-/** Distintivo obligatorio del origen de los datos. Nunca se oculta. */
+/** Origen de los datos. «DATOS SIMULADOS» y «DATOS OBSOLETOS» nunca se ocultan. */
 @Composable
 fun DataSourceBadge(source: DataSourceType, stale: Boolean, modifier: Modifier = Modifier) {
     val colors = CivicTheme.colors
     when {
-        source == DataSourceType.NONE -> StatusPill("SIN FUENTE DE DATOS", colors.secondaryText, modifier)
+        source == DataSourceType.NONE -> StatusPill("Sin conexión con el auto", colors.secondaryText, modifier)
         stale -> StatusPill("DATOS OBSOLETOS", colors.danger, modifier)
         source.isSimulated -> StatusPill("DATOS SIMULADOS", colors.warning, modifier)
-        else -> StatusPill("OBD2 EN VIVO", colors.success, modifier)
+        else -> StatusPill("Auto conectado", colors.success, modifier)
     }
 }
 
@@ -179,9 +178,8 @@ fun <T> OptionSelector(
     val colors = CivicTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .background(colors.surface)
-            .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -189,7 +187,7 @@ fun <T> OptionSelector(
             val isSelected = option == selected
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(if (isSelected) colors.primary else Color.Transparent)
                     .clickable(enabled = enabled) { onSelect(option) }
                     .heightIn(min = 56.dp)
@@ -199,7 +197,7 @@ fun <T> OptionSelector(
                 Text(
                     label(option),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isSelected) Color.White else if (enabled) colors.text else colors.secondaryText,
+                    color = if (isSelected) contentOn(colors.primary) else if (enabled) colors.text else colors.secondaryText,
                 )
             }
         }
@@ -232,7 +230,8 @@ fun SwitchRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Uni
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary, checkedThumbColor = Color.White),
+            colors = SwitchDefaults.colors(checkedTrackColor = colors.primary, uncheckedTrackColor = colors.surface, uncheckedThumbColor = colors.secondaryText, uncheckedBorderColor = colors.outline,
+                checkedThumbColor = contentOn(colors.primary)),
         )
     }
 }
@@ -248,20 +247,20 @@ fun CivicButton(
     outlined: Boolean = false,
 ) {
     val colors = CivicTheme.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(10.dp)
     val content = if (enabled) color else colors.secondaryText
     Row(
         modifier = modifier
             .clip(shape)
-            .background(if (outlined || !enabled) Color.Transparent else color)
-            .border(1.dp, if (outlined || !enabled) content.copy(alpha = 0.7f) else color, shape)
+            .background(if (!enabled) Color.Transparent else if (outlined) colors.cardElevated else color)
+            .then(if (enabled) Modifier else Modifier.border(1.dp, colors.outline, shape))
             .clickable(enabled = enabled, onClick = onClick)
             .heightIn(min = 60.dp)
             .padding(horizontal = 22.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        val textColor = if (outlined || !enabled) content else Color.White
+        val textColor = if (outlined || !enabled) content else contentOn(color)
         if (icon != null) {
             Icon(icon, contentDescription = null, tint = textColor, modifier = Modifier.size(26.dp))
             Spacer(Modifier.width(10.dp))
@@ -275,9 +274,8 @@ fun InfoBanner(text: String, color: Color, icon: ImageVector, modifier: Modifier
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(color.copy(alpha = 0.12f))
-            .border(1.dp, color.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .clip(CardShape)
+            .background(color.copy(alpha = 0.14f))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

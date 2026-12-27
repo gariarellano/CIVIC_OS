@@ -109,7 +109,7 @@ class VehicleRepository @Inject constructor(
 
     // El Civic 2013 usa TPMS indirecto (sin sensores de presión): no se muestran llantas.
     val warnings: StateFlow<Set<VehicleWarning>> = combine(snapshot, _lastDtcResult) { s, dtc ->
-        WarningEvaluator.evaluate(s, hasStoredDtcs = dtc != null && dtc.codes.isNotEmpty() && dtc.source == s.source)
+        WarningEvaluator.evaluate(s, hasStoredDtcs = dtc != null && dtc.engineCodes.isNotEmpty() && dtc.source == s.source)
     }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     init {
@@ -189,7 +189,7 @@ class VehicleRepository @Inject constructor(
         val result = source.readTroubleCodes()
         _lastDtcResult.value = result
         result.codes.forEach {
-            dtcHistoryDao.recordSeen(it.code, it.kind.name, simulated = result.source.isSimulated, nowMs = result.timestampMs)
+            dtcHistoryDao.recordSeen(it.displayCode, it.kind.name, simulated = result.source.isSimulated, nowMs = result.timestampMs)
         }
         return result
     }

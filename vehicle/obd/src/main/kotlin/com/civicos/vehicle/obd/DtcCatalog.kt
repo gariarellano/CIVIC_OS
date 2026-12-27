@@ -131,13 +131,18 @@ object DtcCatalog {
         d("U0100", "Pérdida de comunicación con el ECM/PCM", "Un módulo dejó de recibir mensajes de la computadora del motor.", listOf("Problema de cableado CAN", "Alimentación del módulo", "Módulo defectuoso"), DtcPriority.HIGH, "Revisar alimentación y comunicación del PCM."),
         d("U0121", "Pérdida de comunicación con el módulo ABS", "Un módulo dejó de recibir mensajes del ABS.", listOf("Cableado CAN", "Módulo ABS", "Fusible"), DtcPriority.HIGH, "Revisar fusibles y conector del ABS."),
         d("U0155", "Pérdida de comunicación con el tablero de instrumentos", "Un módulo dejó de recibir mensajes del tablero.", listOf("Cableado CAN", "Tablero", "Fusible"), DtcPriority.MEDIUM, "Revisar fusibles y conectores del tablero."),
+        d("B0002", "Bolsa de aire del conductor, segunda etapa del inflador", "El módulo de bolsas de aire detectó un problema eléctrico en el circuito que activa la segunda etapa de la bolsa del volante. La terminación 13 indica circuito abierto. En un choque, esa bolsa podría no inflarse por completo.", listOf("Conector flojo bajo el volante", "Resorte de reloj (cable espiral) dañado", "Inflador de la bolsa del conductor"), DtcPriority.HIGH, "Llévalo a un taller con experiencia en bolsas de aire. No desconectes ni midas el circuito en casa: la bolsa puede activarse. Pregunta también a Honda por llamados a revisión con tu número de serie."),
     ).associateBy { it.code }
 
     val size: Int get() = entries.size
 
     fun lookup(code: String): DtcInfo? = entries[code.uppercase()]
 
-    fun describe(code: String): DtcInfo = lookup(code) ?: fallback(code.uppercase())
+    /** Acepta también el formato largo con tipo de falla ("B0002-13"). */
+    fun describe(code: String): DtcInfo {
+        val base = code.substringBefore('-')
+        return lookup(base) ?: fallback(base.uppercase())
+    }
 
     /**
      * Sin descripción exacta: se explica el grupo al que pertenece el código
