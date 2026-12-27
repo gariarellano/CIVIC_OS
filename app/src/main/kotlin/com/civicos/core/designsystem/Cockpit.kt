@@ -53,8 +53,12 @@ private fun DrawScope.drawCockpit(colors: CivicColors, strength: Float) {
     val w = size.width
     val h = size.height
     val light = colors.glow
-    // De día la misma escena, mucho más tenue sobre fondo claro.
-    val k = strength * if (colors.isDark) 1f else 0.45f
+    // De día la misma escena, mucho más tenue; en Sport el fondo ya es rojo y necesita menos luz.
+    val k = strength * when {
+        !colors.isDark -> 0.45f
+        colors.isSport -> 0.7f
+        else -> 1f
+    }
     val center = Offset(w * GLOW_X, h * GLOW_Y)
     val horizon = h * HORIZON
 

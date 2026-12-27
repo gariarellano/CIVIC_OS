@@ -12,18 +12,20 @@ adb shell settings put system screen_off_timeout 1800000
 # Evita el aviso de Android "Viewing full screen" en las capturas.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r -g apk/*.apk
-if [ "${1:-}" = simulador ]; then
-  python3 - > ajustes.pb <<'PY'
+# Escribe los ajustes de la app: pares clave=valor (texto, o "si" para un interruptor).
+ajustes() {
+  python3 - "$@" > ajustes.pb <<'PY'
 import sys
 def field(n, b): return bytes([n << 3 | 2, len(b)]) + b
 text = lambda v: field(5, v.encode())
 yes = b"\x08\x01"
-prefs = {"data_source": text("SIMULATOR"), "technical_mode": yes}
+prefs = {k: yes if v == "si" else text(v) for k, v in (a.split("=") for a in sys.argv[1:])}
 sys.stdout.buffer.write(b"".join(field(1, field(1, k.encode()) + field(2, v)) for k, v in prefs.items()))
 PY
   adb push ajustes.pb /data/local/tmp/ajustes.pb
   adb shell "run-as com.civicos.app mkdir -p files/datastore && run-as com.civicos.app cp /data/local/tmp/ajustes.pb files/datastore/civic_os_preferences.preferences_pb"
-fi
+}
+if [ "${1:-}" = simulador ]; then ajustes data_source=SIMULATOR technical_mode=si; fi
 adb logcat -c
 adb shell monkey -p com.civicos.app -c android.intent.category.LAUNCHER 1
 sleep 12
@@ -67,7 +69,12 @@ tap "Media"; shot 07-media
 tap "Apps"; shot 08-apps
 tap "Ajustes"; shot 09-ajustes
 tap "Inicio"; sleep 3; shot 10-inicio-otra-vez
+if [ "${1:-}" = simulador ]; then
+  abrir() { adb shell am force-stop com.civicos.app; ajustes "$@"; adb shell monkey -p com.civicos.app -c android.intent.category.LAUNCHER 1; sleep 16; }
+  abrir data_source=SIMULATOR technical_mode=si theme_mode=LIGHT; shot 11-inicio-dia
+  abrir technical_mode=si; shot 12-sin-escaner
+fi
 
 adb logcat -d > "$OUT/logcat.txt"
-grep -E "FATAL EXCEPTION|AndroidRuntime" -A20 "$OUT/logcat.txt" > "$OUT/errores.txt" || echo "Sin errores fatales" > "$OUT/errores.txt"
+grep -E "FATAL EXCEPTION" -A20 "$OUT/logcat.txt" > "$OUT/errores.txt" || echo "Sin errores fatales" > "$OUT/errores.txt"
 cat "$OUT/errores.txt" | head -40

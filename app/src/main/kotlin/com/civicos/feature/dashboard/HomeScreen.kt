@@ -175,13 +175,13 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
                 startupSweep = firstShow,
                 modifier = Modifier.fillMaxSize(),
             )
-            Row(Modifier.align(Alignment.TopCenter).padding(top = 80.dp), verticalAlignment = Alignment.Bottom) {
-                val unitModifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 20.dp)
+            Row(Modifier.align(Alignment.TopCenter).padding(top = 62.dp)) {
+                val unitModifier = Modifier.alignByBaseline().padding(horizontal = 8.dp)
                 // El mismo rótulo invisible a la izquierda deja la cifra justo al centro.
                 Text(units.speed.symbol, color = Color.Transparent, fontSize = 20.sp, modifier = unitModifier.clearAndSetSemantics {})
                 Text(
                     UnitFormatter.speed(s.speedKmh, units.speed), color = if (s.speedKmh == null) colors.secondaryText else colors.text,
-                    style = figureStyle(if (s.speedKmh == null) 84.sp else 124.sp), maxLines = 1,
+                    style = figureStyle(if (s.speedKmh == null) 84.sp else 116.sp), maxLines = 1, modifier = Modifier.alignByBaseline(),
                 )
                 Text(units.speed.symbol, color = colors.secondaryText, fontSize = 20.sp, modifier = unitModifier)
             }

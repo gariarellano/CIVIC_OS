@@ -64,7 +64,7 @@ fun NowPlayingCard(
 ) {
     val colors = CivicTheme.colors
     val artSize: Dp = if (large) 300.dp else 120.dp
-    CivicCard(modifier, padding = 16.dp) {
+    CivicCard(modifier, padding = 16.dp, neon = !large) {
         when {
             !hasPermission -> {
                 Text("Música", color = colors.text, fontSize = 23.sp, fontWeight = FontWeight.Bold)

@@ -47,12 +47,14 @@ fun CivicCard(
     onClick: (() -> Unit)? = null,
     padding: Dp = 16.dp,
     accent: Color? = null,
+    /** Orilla encendida: sólo en los paneles de Inicio. */
+    neon: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = CivicTheme.colors
     Column(
         modifier = modifier
-            .glassPanel(colors)
+            .glassPanel(colors, neon = neon)
             .then(if (accent != null) Modifier.border(2.dp, accent, CardShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),

@@ -128,7 +128,7 @@ fun FavoritesRow(
                 pair.forEach { shortcut ->
                     val bitmap = iconFor(shortcut)?.icon
                     Row(
-                        Modifier.weight(1f).fillMaxHeight().glassPanel(colors)
+                        Modifier.weight(1f).fillMaxHeight().glassPanel(colors, neon = true)
                             .combinedClickable(onClick = { onOpen(shortcut) }, onLongClick = { onLongPress(shortcut) })
                             .padding(horizontal = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
