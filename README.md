@@ -17,7 +17,7 @@
 Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Civic LX 2013**
 (1.8 L R18Z1, automático de 5 velocidades). Funciona como launcher, lee el auto por OBD2
 (Bluetooth o WiFi) y trae un **Modo Sport** con turbo simulado. Funciona **sin root** y
-**sin conexión a internet** (el mapa la necesita la primera vez que pasas por una zona).
+**sin conexión a internet** (el mapa sólo la necesita fuera de Michoacán).
 
 ## Lo nuevo en la 0.13
 
@@ -45,7 +45,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |
-| **Mapa** | Dónde estás y en qué calle, en letra grande. OpenStreetMap; lo recorrido queda guardado para usarlo sin internet. |
+| **Mapa** | Dónde estás y en qué calle, en letra grande. El mapa gira contigo y Michoacán funciona sin internet. |
 | **Media y Apps** | Lo que está sonando y todas las apps del estéreo (Android Auto, CarPlay, Maps, Waze…). |
 | **Ajustes** | Conexión OBD2 (Bluetooth o WiFi), launcher, unidades, tema, tanque y kilometraje, y **Modo técnico**. |
 

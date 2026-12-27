@@ -8,8 +8,11 @@
   no se confunden con el Check Engine. Si el módulo no contesta se avisa, nunca dice «sin códigos».
 - Kilometraje que avanza solo: capturas una vez el del tablero y se le suma el contador del auto, aunque la app
   esté apagada. Si el contador se reinicia te lo pide otra vez.
-- Mapa: tu ubicación y el nombre de la calle en letra grande. Usa OpenStreetMap, sin servicios de Google ni cuenta. Lo ya
-  recorrido queda guardado y sirve sin internet. No da rutas.
+- Mapa: tu ubicación y el nombre de la calle en letra grande. El auto siempre ve al frente y el mapa gira debajo, en
+  perspectiva y con tu calle iluminada. Michoacán viene completo dentro de la app y funciona sin internet; fuera del
+  estado las calles se bajan de OpenStreetMap y se guardan. Sin servicios de Google ni cuenta. No da rutas.
+- Inicio: al abrir, un barrido de luz dibuja el auto, el arco se enciende y el tanque se llena. Las líneas bajo el auto
+  corren a la velocidad real y se detienen contigo.
 - Ajustes → Modo técnico: un interruptor que muestra u oculta el simulador, el Laboratorio Honda, el registro de
   comunicación y los datos de investigación.
 ### Cambiado

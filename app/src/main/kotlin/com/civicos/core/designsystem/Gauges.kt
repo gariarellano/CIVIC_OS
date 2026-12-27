@@ -102,9 +102,17 @@ fun SweepArch(
             val isHot = at >= hotFrom
             val c = when {
                 on && isHot -> hotColor.copy(alpha = pulse)
-                on -> color
+                // La luz crece hacia la punta: se ve hacia dónde va la aguja.
+                on -> color.copy(alpha = 0.5f + 0.5f * (1f - kotlin.math.abs(reading - at) / 0.45f).coerceIn(0f, 1f))
                 isHot -> hotColor.copy(alpha = 0.32f)
                 else -> colors.outline.copy(alpha = 0.55f)
+            }
+            // Resplandor de los últimos segmentos encendidos.
+            val fromTip = kotlin.math.abs(reading - at)
+            if (on && fromTip < GLOW_SPAN) {
+                val glow = 1f - fromTip / GLOW_SPAN
+                drawLine(c.copy(alpha = 0.16f * glow), inner, outer, strokeWidth = width * 3.4f, cap = StrokeCap.Round)
+                drawLine(c.copy(alpha = 0.26f * glow), inner, outer, strokeWidth = width * 2f, cap = StrokeCap.Round)
             }
             drawLine(c, inner, outer, strokeWidth = width)
         }
@@ -120,6 +128,7 @@ fun SweepArch(
     }
 }
 
+private const val GLOW_SPAN = 0.09f
 private const val ARCH_START = 188f
 private const val ARCH_END = 352f
 

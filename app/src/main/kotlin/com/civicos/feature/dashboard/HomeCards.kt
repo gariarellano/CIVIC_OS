@@ -1,5 +1,8 @@
 package com.civicos.feature.dashboard
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,10 +24,15 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,9 +41,11 @@ import androidx.compose.ui.unit.sp
 import com.civicos.core.designsystem.CardShape
 import com.civicos.core.designsystem.CivicPalette
 import com.civicos.core.designsystem.CivicTheme
+import com.civicos.core.designsystem.LocalAnimationsEnabled
 import com.civicos.core.designsystem.figureStyle
 import com.civicos.launcher.DockShortcut
 import com.civicos.launcher.InstalledApp
+import kotlinx.coroutines.delay
 
 /** Placa inclinada hacia adelante: sólo Sport usa esta forma. */
 private val LeaningShape = GenericShape { size, _ ->
@@ -52,11 +62,36 @@ private val LeaningShape = GenericShape { size, _ ->
  * invierte a blanco con letras rojas.
  */
 @Composable
-fun SportSlab(sportOn: Boolean, onSportChange: (Boolean) -> Unit, onOpenDashboard: () -> Unit, modifier: Modifier = Modifier) {
+fun SportSlab(sportOn: Boolean, onSportChange: (Boolean) -> Unit, parked: Boolean, onOpenDashboard: () -> Unit, modifier: Modifier = Modifier) {
     val fill = if (sportOn) CivicPalette.ChampionshipWhite else CivicPalette.SportRed
     val ink = if (sportOn) CivicPalette.SportRed else Color.White
+    // Un destello la cruza de vez en cuando, sólo con el auto parado.
+    val flash = remember { Animatable(0f) }
+    if (parked && LocalAnimationsEnabled.current) {
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(5_000)
+                flash.snapTo(0f)
+                flash.animateTo(1f, tween(900, easing = LinearEasing))
+            }
+        }
+    }
     Row(
-        modifier.clip(LeaningShape).background(fill).clickable { onSportChange(!sportOn) },
+        modifier.clip(LeaningShape).background(fill).drawBehind {
+            val p = flash.value
+            if (p <= 0f || p >= 1f) return@drawBehind
+            val lean = size.height * 0.16f
+            // Tres flechas que avanzan hacia el frente.
+            for (i in 0..2) {
+                val x = (size.width + size.height) * p - size.height + i * size.height * 0.34f
+                val chevron = Path().apply {
+                    moveTo(x + lean, 0f)
+                    lineTo(x + lean + size.height * 0.3f, size.height / 2)
+                    lineTo(x + lean, size.height)
+                }
+                drawPath(chevron, ink.copy(alpha = 0.10f + 0.06f * i), style = Stroke(16.dp.toPx()))
+            }
+        }.clickable { onSportChange(!sportOn) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(start = 44.dp)) {

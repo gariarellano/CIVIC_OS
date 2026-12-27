@@ -38,6 +38,11 @@ android {
         buildConfig = true
     }
 
+    androidResources {
+        // El mapa se lee por partes: comprimido habría que abrirlo completo.
+        noCompress += "civmap"
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
@@ -78,7 +83,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
-    implementation(libs.osmdroid.android)
     implementation(libs.usb.serial.android)
 
     testImplementation(libs.junit)

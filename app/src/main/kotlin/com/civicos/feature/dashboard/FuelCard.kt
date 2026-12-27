@@ -1,5 +1,8 @@
 package com.civicos.feature.dashboard
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -55,6 +58,8 @@ fun FuelTank(
     rangeText: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** El líquido sube desde el fondo; los números muestran el dato real desde el principio. */
+    fillUp: Boolean = false,
 ) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
@@ -74,6 +79,11 @@ fun FuelTank(
     val onTank = Color.White
     val empty = if (colors.isDark) colors.card else Color(0xFF17314E)
 
+    val rise = remember { Animatable(if (fillUp && animate) 0f else 1f) }
+    LaunchedEffect(levelPercent != null) {
+        if (levelPercent != null) rise.animateTo(1f, tween(1_500, easing = FastOutSlowInEasing))
+    }
+
     var phase by remember { mutableFloatStateOf(0f) }
     if (animate && levelPercent != null) {
         LaunchedEffect(Unit) {
@@ -92,7 +102,7 @@ fun FuelTank(
             val w = size.width
             val h = size.height
             if (level > 0f) {
-                val surface = h * (1f - level)
+                val surface = h * (1f - level * rise.value)
                 val amplitude = if (animate) 7.dp.toPx() else 0f
                 fun wave(speed: Float, length: Float, shift: Float): Path = Path().apply {
                     moveTo(0f, h)

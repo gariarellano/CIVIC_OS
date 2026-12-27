@@ -6,13 +6,18 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 
+/** Importancia de la calle: decide su grosor en el mapa. */
+enum class RoadKind { MAJOR, MEDIUM, MINOR }
+
 /** Tramo de calle. [name] es null si OpenStreetMap no tiene su nombre. */
-data class StreetWay(val name: String?, val lats: DoubleArray, val lons: DoubleArray) {
-    override fun equals(other: Any?) = this === other
-    override fun hashCode() = System.identityHashCode(this)
+class StreetWay(val name: String?, val lats: DoubleArray, val lons: DoubleArray, val kind: RoadKind = RoadKind.MINOR) {
+    internal val south = lats.min()
+    internal val north = lats.max()
+    internal val west = lons.min()
+    internal val east = lons.max()
 }
 
-/** Cuadro del mapa cuyas calles se piden y guardan juntas (unos 1.3 km por lado). */
+/** Cuadro del mapa cuyas calles se piden y guardan juntas (unos 3 km por lado). */
 data class StreetCell(val row: Int, val col: Int) {
     val south: Double get() = row * SIZE_DEG
     val west: Double get() = col * SIZE_DEG
@@ -20,7 +25,7 @@ data class StreetCell(val row: Int, val col: Int) {
     val east: Double get() = west + SIZE_DEG
 
     companion object {
-        const val SIZE_DEG = 0.012
+        const val SIZE_DEG = 0.03
         fun of(lat: Double, lon: Double) = StreetCell(floor(lat / SIZE_DEG).toInt(), floor(lon / SIZE_DEG).toInt())
     }
 }
@@ -62,6 +67,10 @@ class StreetMatcher {
     private fun score(way: StreetWay, lat: Double, lon: Double, bearingDeg: Double?, reach: Double): Double? {
         val mLat = 111_320.0
         val mLon = mLat * cos(Math.toRadians(lat))
+        // Casi todas las calles quedan lejos: se descartan sin recorrer sus puntos.
+        val dLat = reach / mLat
+        val dLon = reach / mLon
+        if (lat < way.south - dLat || lat > way.north + dLat || lon < way.west - dLon || lon > way.east + dLon) return null
         var best: Double? = null
         for (i in 0 until way.lats.size - 1) {
             val ax = (way.lons[i] - lon) * mLon

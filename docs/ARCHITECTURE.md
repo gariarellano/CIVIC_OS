@@ -55,7 +55,10 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
   caduca por separado y vuelve a N/D.
 - v0.13: el kilometraje se ancla al PID 0131 (`CounterOdometer`). Un cambio del contador sólo se acepta si dos lecturas
   seguidas coinciden.
-- v0.13: la calle actual se calcula en el estéreo (`StreetMatcher`) con las calles de un cuadro de 1.3 km bajado una vez
-  de Overpass y guardado. No se usa Nominatim porque su política desaconseja consultas periódicas desde apps, y así
-  tampoco sale la posición exacta del auto. Para una versión comercial hacen falta servidores propios o contratados:
-  los de OpenStreetMap son donados y no tienen garantía.
+- v0.13: el mapa se dibuja en el estéreo a partir de líneas (`NavMap`, `MapCamera`), sin mosaicos: así puede girar con los
+  nombres derechos, pesa poco y no depende de un servidor. Se quitó osmdroid. Las calles de Michoacán van en
+  `assets/michoacan.civmap` (cuadros de 0.03°, `StreetPack`), generado con `tools/mapa/recortar_estado.py`. Fuera del
+  estado `StreetRepository` pide a Overpass un cuadro a la vez y lo guarda. No se usa Nominatim porque su política
+  desaconseja consultas periódicas desde apps. Los datos son © OpenStreetMap contributors con licencia ODbL: hay que
+  mostrar el crédito y compartir los cambios que se hagan a esos datos. Para una versión comercial Overpass necesita un
+  servidor propio o contratado: el público es donado y no tiene garantía.

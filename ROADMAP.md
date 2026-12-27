@@ -19,7 +19,7 @@
 
 ## Fase 1.5 — Diseño y launcher (hecho)
 - [x] Diseño negro/rojo con la foto real, dock de apps, launcher HOME, cajón de apps, "Ahora suena"
-- [ ] Mapa integrado en la tarjeta de navegación (requiere proveedor de mapas)
+- [x] Mapa integrado (pasó a su propia sección en v0.13)
 
 ## Fase 1.6 — Consumo, viajes y datos Honda (hecho)
 - [x] Consumo instantáneo y promedio (km/L o mpg) calculado con el MAF
@@ -43,7 +43,7 @@
 - [x] Rediseño completo (`docs/DISENO.md`) y herramientas técnicas detrás de un interruptor
 - [x] Kilometraje con el contador del auto
 - [x] Mapa con la calle actual (`StreetMatcher`, OpenStreetMap)
-- [ ] Mapa completo de Michoacán guardado en el estéreo
+- [x] Mapa completo de Michoacán guardado en el estéreo
 - [ ] Confirmar la unidad de la presión del A/C y comparar la temperatura de la transmisión con otro medidor
 - [ ] Probar la v0.13 en el estéreo y en el auto
 

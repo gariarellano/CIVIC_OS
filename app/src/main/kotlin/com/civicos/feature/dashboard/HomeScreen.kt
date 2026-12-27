@@ -30,8 +30,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +45,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -90,6 +94,8 @@ fun HomeScreen(
     onOpenRoute: (String) -> Unit,
     onOpenShortcut: (DockShortcut) -> Unit,
 ) {
+    // Se mira antes de que el tablero marque la presentación como vista.
+    val intro = remember { !IntroState.played }
     val nowPlaying by launcher.nowPlaying.collectAsStateWithLifecycle()
     val hasMediaPermission by launcher.hasMediaPermission.collectAsStateWithLifecycle()
     val apps by launcher.apps.collectAsStateWithLifecycle()
@@ -112,7 +118,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1.15f).fillMaxHeight(),
                 )
                 SportSlab(
-                    sportOn, onSportChange, onOpenDashboard = { onOpenRoute(Routes.sport()) },
+                    sportOn, onSportChange, parked = (state.snapshot.speedKmh ?: 0.0) < 1.0, onOpenDashboard = { onOpenRoute(Routes.sport()) },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
@@ -129,6 +135,7 @@ fun HomeScreen(
                 rangeText = range?.let { UnitFormatter.distance(it, state.preferences.units.distance) },
                 onClick = { onOpenRoute(Routes.TRIPS) },
                 modifier = Modifier.fillMaxWidth().weight(1f),
+                fillUp = intro,
             )
             FavoritesRow(
                 shortcuts = HOME_FAVORITES,
@@ -169,11 +176,12 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
                 Modifier.align(Alignment.BottomEnd).padding(end = 148.dp).fillMaxWidth(0.43f),
                 contentAlignment = Alignment.BottomCenter,
             ) {
+                LightRoad(speedKmh = s.speedKmh.takeIf { !state.isStale }, modifier = Modifier.fillMaxWidth().aspectRatio(CAR_RATIO))
                 AnimatedCar(
                     // Con datos obsoletos (auto apagado) el motor cuenta como apagado: al volver
                     // se detecta el arranque y se encienden las luces.
                     engineRunning = s.engineRunning == true && !state.isStale,
-                    slideIn = firstShow && animate,
+                    reveal = firstShow && animate,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -194,7 +202,7 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
             ClusterNotice(state, onOpenRoute, Modifier.align(Alignment.TopCenter).padding(top = 104.dp))
         }
         Spacer(Modifier.height(16.dp))
-        Readouts(state, onClick = { onOpenRoute(Routes.health()) })
+        Readouts(state, arrive = firstShow && animate, onClick = { onOpenRoute(Routes.health()) })
     }
 }
 
@@ -261,15 +269,19 @@ private val CRITICAL = setOf(VehicleWarning.OVERHEATING, VehicleWarning.LOW_BATT
 
 /** Lo que conviene vigilar sin salir de Inicio. */
 @Composable
-private fun Readouts(state: VehicleUiState, onClick: () -> Unit) {
+private fun Readouts(state: VehicleUiState, arrive: Boolean, onClick: () -> Unit) {
     val colors = CivicTheme.colors
     val s = state.snapshot
     val unit = state.preferences.units.temperature
     val coolant = s.coolantTempC
     val voltage = s.batteryVoltage
+    val enter = remember { Animatable(if (arrive) 0f else 1f) }
+    LaunchedEffect(Unit) { if (arrive) enter.animateTo(1f, tween(1_300, delayMillis = 500, easing = LinearEasing)) }
+    /** Cada dato entra un poco después que el anterior. */
+    fun step(index: Int): () -> Float = { ((enter.value - index * 0.2f) / 0.4f).coerceIn(0f, 1f) }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
         Readout(
-            "Motor", UnitFormatter.temperature(coolant, unit),
+            step(0), "Motor", UnitFormatter.temperature(coolant, unit),
             when {
                 coolant == null -> colors.secondaryText
                 coolant >= WarningEvaluator.OVERHEAT_C -> colors.danger
@@ -277,10 +289,10 @@ private fun Readouts(state: VehicleUiState, onClick: () -> Unit) {
                 else -> colors.text
             },
         )
-        Readout("Transmisión", UnitFormatter.temperature(s.transmissionTempC, unit), if (s.transmissionTempC == null) colors.secondaryText else colors.text, s.agedReadings[HondaReading.TRANSMISSION_TEMP])
+        Readout(step(1), "Transmisión", UnitFormatter.temperature(s.transmissionTempC, unit), if (s.transmissionTempC == null) colors.secondaryText else colors.text, s.agedReadings[HondaReading.TRANSMISSION_TEMP])
         val charge = BatteryHealthEvaluator.assess(voltage, s.engineRunning).severity
         Readout(
-            "Batería", UnitFormatter.voltage(voltage),
+            step(2), "Batería", UnitFormatter.voltage(voltage),
             when {
                 voltage == null -> colors.secondaryText
                 charge == Severity.OK || charge == Severity.UNKNOWN -> colors.text
@@ -288,7 +300,7 @@ private fun Readouts(state: VehicleUiState, onClick: () -> Unit) {
             },
         )
         Readout(
-            "Aire", when (s.acOn) { true -> "Encendido"; false -> "Apagado"; null -> UnitFormatter.NOT_AVAILABLE },
+            step(3), "Aire", when (s.acOn) { true -> "Encendido"; false -> "Apagado"; null -> UnitFormatter.NOT_AVAILABLE },
             if (s.acOn == true) colors.primary else if (s.acOn == null) colors.secondaryText else colors.text,
             s.agedReadings[HondaReading.AC],
         )
@@ -296,9 +308,14 @@ private fun Readouts(state: VehicleUiState, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RowScope.Readout(label: String, value: String, color: Color, ageSeconds: Int? = null) {
+private fun RowScope.Readout(shown: () -> Float, label: String, value: String, color: Color, ageSeconds: Int? = null) {
     val colors = CivicTheme.colors
-    Column(Modifier.weight(1f)) {
+    Column(
+        Modifier.weight(1f).graphicsLayer {
+            alpha = shown()
+            translationY = (1f - shown()) * 18.dp.toPx()
+        },
+    ) {
         // Un dato de hace más de 5 s lo dice: nunca pasa por recién leído.
         Text(
             if (ageSeconds == null) label else "$label, hace $ageSeconds s",
@@ -308,18 +325,70 @@ private fun RowScope.Readout(label: String, value: String, color: Color, ageSeco
     }
 }
 
+private const val CAR_RATIO = 900f / 575f
+
 /**
- * Foto del Civic con efectos ligeros: entrada deslizándose, faros y calaveras
+ * Camino de luz bajo el auto. Sus líneas corren hacia atrás a la velocidad real: parado, o sin
+ * lectura, se quedan quietas y no gastan nada. Va en la dirección en que apunta la foto.
+ */
+@Composable
+private fun LightRoad(speedKmh: Double?, modifier: Modifier) {
+    val colors = CivicTheme.colors
+    val animate = LocalAnimationsEnabled.current
+    val speed by rememberUpdatedState((speedKmh ?: 0.0).toFloat())
+    var travelled by remember { mutableFloatStateOf(0f) }
+    val moving = animate && (speedKmh ?: 0.0) >= 1.0
+    LaunchedEffect(moving) {
+        if (!moving) return@LaunchedEffect
+        var last = withFrameMillis { it }
+        while (true) {
+            delay(28)
+            val now = withFrameMillis { it }
+            // Tope para que a alta velocidad no parezca que va hacia atrás.
+            travelled = (travelled + (now - last) / 1000f * (speed * 0.035f).coerceAtMost(3.5f)) % 1f
+            last = now
+        }
+    }
+    val light = colors.primary
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        // Punto donde se juntan las líneas: la prolongación de las llantas de la foto.
+        val far = Offset(w * 1.9f, h * -0.19f)
+        fun at(near: Offset, z: Float) = Offset(far.x + (near.x - far.x) / z, far.y + (near.y - far.y) / z)
+        val fade = Brush.horizontalGradient(
+            0f to Color.Transparent, 0.3f to light, 0.72f to light, 1f to Color.Transparent, startX = -w * 0.02f, endX = w * 1.28f,
+        )
+        val outer = Offset(-w * 0.12f, h * 1.27f)
+        val inner = Offset(-w * 0.34f, h * 0.82f)
+        for (edge in listOf(outer, inner)) {
+            drawLine(fade, at(edge, 0.95f), at(edge, 3.2f), strokeWidth = 14.dp.toPx(), alpha = 0.10f)
+            drawLine(fade, at(edge, 0.95f), at(edge, 3.2f), strokeWidth = 2.dp.toPx(), alpha = 0.75f)
+        }
+        // Travesaños que pasan bajo el auto, más juntos a lo lejos.
+        for (i in 0 until 9) {
+            val z = 0.95f + (i + travelled) * 0.25f
+            drawLine(fade, at(outer, z), at(inner, z), strokeWidth = 5.dp.toPx() / z, alpha = 0.34f / z)
+        }
+    }
+}
+
+/**
+ * Foto del Civic con efectos ligeros: un barrido de luz lo dibuja al abrir la app, faros y calaveras
  * que se encienden con un destello al arrancar el motor y un brillo que
  * recorre la carrocería cada pocos segundos. Las posiciones de las luces son
  * fracciones de la imagen civic_hero (900 × 575, auto mirando a la izquierda).
  */
 @Composable
-private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modifier) {
+private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modifier) {
     val animate = LocalAnimationsEnabled.current
-    val enter = remember { Animatable(if (slideIn) 0f else 1f) }
+    val scan = CivicTheme.colors.primary
+    val enter = remember { Animatable(if (reveal) 0f else 1f) }
     LaunchedEffect(Unit) {
-        if (slideIn) enter.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        if (reveal) {
+            delay(250)
+            enter.animateTo(1f, tween(1_100, easing = FastOutSlowInEasing))
+        }
     }
 
     // Intensidad de las luces: destello al arrancar y luego encendidas suaves.
@@ -332,7 +401,7 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
             !engineRunning -> if (animate) lights.animateTo(0f, tween(500)) else lights.snapTo(0f)
             !animate -> lights.snapTo(0.55f)
             previous != true -> {
-                if (slideIn && previous == null) delay(700)
+                if (reveal && previous == null) delay(1_200)
                 lights.snapTo(0f)
                 lights.animateTo(1f, tween(110))
                 lights.animateTo(0.25f, tween(130))
@@ -346,7 +415,7 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
     val sheen = remember { Animatable(-1f) }
     if (animate) {
         LaunchedEffect(Unit) {
-            delay(if (slideIn) 1_400 else 2_500)
+            delay(2_500)
             while (true) {
                 sheen.snapTo(0f)
                 sheen.animateTo(1f, tween(1_300, easing = LinearEasing))
@@ -358,10 +427,21 @@ private fun AnimatedCar(engineRunning: Boolean, slideIn: Boolean, modifier: Modi
 
     Box(
         modifier
-            .aspectRatio(900f / 575f)
-            .graphicsLayer {
-                translationX = -size.width * 0.35f * (1f - enter.value)
-                alpha = enter.value
+            .aspectRatio(CAR_RATIO)
+            .drawWithContent {
+                val p = enter.value
+                if (p >= 1f) {
+                    drawContent()
+                } else {
+                    // De la defensa a la cajuela: detrás de la línea de luz el auto ya está.
+                    val x = size.width * p
+                    clipRect(right = x) { this@drawWithContent.drawContent() }
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, scan.copy(alpha = 0.45f)), x - size.width * 0.16f, x),
+                        Offset(x - size.width * 0.16f, 0f), Size(size.width * 0.16f, size.height * 0.8f),
+                    )
+                    drawLine(scan, Offset(x, 0f), Offset(x, size.height * 0.8f), strokeWidth = 3.dp.toPx())
+                }
             },
     ) {
         Image(
