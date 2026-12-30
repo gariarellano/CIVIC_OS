@@ -1,4 +1,9 @@
 Pruebas: 178, fallas: 0, errores: 0
-BUILD SUCCESSFUL in 2m 50s
-86 actionable tasks: 60 executed, 26 from cache
+e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:
+    1. Kotlin compile daemon is ready
+
+> Task :app:desugarDebugFileDependencies
+--
+BUILD SUCCESSFUL in 2m 32s
+86 actionable tasks: 57 executed, 29 from cache
 Sin errores fatales
