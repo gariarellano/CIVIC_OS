@@ -24,8 +24,8 @@ UI (Compose, feature/*)  →  ViewModels (StateFlow)  →  VehicleRepository
    Las lecturas Bluetooth consultan `available()` para que `withTimeout` pueda cancelar.
 5. **Política de sólo lectura** (`ReadOnlyCommandPolicy`) aplicada dentro de `Elm327Connection`:
    un comando prohibido lanza excepción antes de tocar el transporte.
-6. **Consulta en dos velocidades**: RPM/velocidad/acelerador/carga cada ciclo (250 ms por defecto);
-   temperaturas, combustible, voltaje, MAF, ajustes, 0101 y ATRV cada 8 ciclos.
+6. **Consulta por turnos**: cada turno pide las RPM y después una sola cosa: un dato Honda o el dato común más atrasado
+   según `StandardSchedule` (la velocidad pasa antes que el resto). Nunca se juntan varios datos lentos.
 7. **Datos obsoletos**: si la última actualización tiene más de 5 s se muestra «DATOS OBSOLETOS».
    Al perder la conexión se conservan los últimos valores pero ya no se refresca la marca de tiempo.
 8. **Restricción en movimiento**: con datos reales y > 8 km/h se deshabilitan acciones complejas

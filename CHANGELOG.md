@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.15.0] — 2026-12-30
+### Cambiado
+- Las RPM van primero: se piden un turno sí y uno no, y entre ellas va una sola cosa más. La gasolina, las temperaturas y los
+  voltajes ya no se piden todos juntos cada 8 vueltas, que era lo que congelaba la aguja.
+- Cada dato tiene su frecuencia (velocidad 0.5 s, temperatura del motor 10 s, voltaje 15 s, gasolina 60 s...). Con un escáner
+  lento se estiran, menos las RPM. El descanso total del escáner es el mismo, repartido entre los turnos.
+- Si se pierde un dato lento se repite a los 5 s, sin esperar su turno normal.
+### Añadido
+- Modo técnico: lecturas de RPM por segundo.
+### Pendiente
+- Medirlo en el auto. En simulación las RPM pasan de 0.8 a 2 lecturas por segundo; a cambio, acelerador y aire del motor llegan
+  cada 3 a 5 s y la carga más espaciada (antes, cada 1.2 s). No se sabe si reduce los «DATOS OBSOLETOS».
+
 ## [0.14.0] — 2026-12-27
 ### Cambiado
 - Interfaz nueva con fondo futurista: cabina negra con luz roja detrás del auto, malla de hexágonos y un piso en

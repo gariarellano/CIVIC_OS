@@ -74,7 +74,7 @@ class Elm327ConnectionTest {
         val source = ObdVehicleDataSource(
             transportFactory = { FakeElm327Transport(civicResponses) },
             scope = backgroundScope,
-            config = ObdPollingConfig(fastIntervalMs = 100, slowEveryNCycles = 1, autoReconnect = false),
+            config = ObdPollingConfig(fastIntervalMs = 100, autoReconnect = false),
             clock = { now },
         )
         source.start()

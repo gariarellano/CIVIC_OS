@@ -238,7 +238,7 @@ fun ObdConnectionScreen(state: VehicleUiState, viewModel: ObdConnectionViewModel
             Text(
                 "Contestó ${honda.answered} de ${honda.asked} consultas y en ${honda.useful} llegó el dato buscado. " +
                     "Promedio: ${honda.averageMs?.let { "$it ms" } ?: "N/D"}.\n" +
-                    "Datos comunes: ${honda.standardPerSecond?.let { "%.1f por segundo".format(it) } ?: "midiendo"}, modo ${honda.readMode.label}.\n" +
+                    "Datos comunes: ${honda.standardPerSecond?.let { "%.1f por segundo".format(it) } ?: "midiendo"} (RPM: ${honda.rpmPerSecond?.let { "%.1f".format(it) } ?: "midiendo"}), modo ${honda.readMode.label}.\n" +
                     "Conexión perdida: ${honda.drops}" + (honda.lastDrop?.let { " ($it)" } ?: "") + "\n" +
                     "Datos obsoletos: ${honda.gaps} veces" +
                     if (honda.gaps > 0) ", la más larga ${honda.longestGapMs / 1000} s (${honda.longestGapCause})" else "",

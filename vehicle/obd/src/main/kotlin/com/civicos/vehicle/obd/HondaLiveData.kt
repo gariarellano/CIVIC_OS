@@ -208,7 +208,7 @@ class HondaLivePoller(private val clock: () -> Long) {
         /** Cada cuánto conviene tener cada dato, en el orden en que se piden al conectar. */
         private val TARGET_MS = linkedMapOf(
             HondaLiveDecoder.LEVER_BRAKE to 2_000L, HondaLiveDecoder.TRANSMISSION_TEMP to 10_000L,
-            HondaLiveDecoder.AIR_CONDITIONING to 6_000L, HondaLiveDecoder.AC_PRESSURE to 20_000L,
+            HondaLiveDecoder.AIR_CONDITIONING to 12_000L, HondaLiveDecoder.AC_PRESSURE to 30_000L,
         )
         private const val EAGERNESS_WHEN_LOST = 2
     }

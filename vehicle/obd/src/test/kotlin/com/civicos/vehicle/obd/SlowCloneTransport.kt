@@ -30,6 +30,8 @@ class SlowCloneTransport(
     var opened = 0
         private set
     val sent = mutableListOf<String>()
+    /** Hora a la que llegó cada comando de [sent]. */
+    val sentAt = mutableListOf<Long>()
     private val random = Random(seed)
     private val output = ArrayDeque<Pair<Long, String>>()
     private var busyUntil = 0L
@@ -58,6 +60,7 @@ class SlowCloneTransport(
         // Un espacio suelto con el escáner libre no hace nada.
         if ('\r' !in text) return
         sent += command
+        sentAt += now
         val start = maxOf(now, busyUntil)
         busyUntil = start + latencyMs(command, random)
         val early = firstTextMs?.invoke(command)
