@@ -29,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.civicos.core.designsystem.CivicTheme
@@ -72,7 +73,15 @@ private class LineBatch {
  * como líneas (sin imágenes), con la calle donde vas iluminada. Sólo repinta mientras algo se mueve.
  */
 @Composable
-fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modifier = Modifier) {
+fun NavMap(
+    fix: MapFix?,
+    scene: RoadScene?,
+    streetName: String?,
+    modifier: Modifier = Modifier,
+    labelSize: TextUnit = 19.sp,
+    /** Descanso entre cuadros: en chico se nota menos y deja aire al tablero. */
+    frameDelayMs: Long = 28L,
+) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
     val cam = remember { CameraState() }
@@ -102,7 +111,7 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
         val start = withFrameMillis { it }
         var last = start
         while (true) {
-            delay(FRAME_DELAY_MS)
+            delay(frameDelayMs)
             val now = withFrameMillis { it }
             val ease = 1.0 - exp(-(now - last) / 350.0)
             last = now
@@ -118,7 +127,7 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
     }
 
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val labelStyle = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(fontSize = labelSize, fontWeight = FontWeight.Medium)
     var labels by remember { mutableStateOf<List<RoadLabel>>(emptyList()) }
     LaunchedEffect(fix, scene, streetName) {
         labels = if (fix == null || scene == null) emptyList() else pickLabels(fix, scene, streetName).map { (road, x, y) ->
@@ -186,7 +195,6 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
     }
 }
 
-private const val FRAME_DELAY_MS = 28L
 private val GLOW = listOf(26f to 0.10f, 14f to 0.16f, 6f to 0.25f)
 
 /** Pixeles (dp) por metro: de cerca en ciudad y de lejos en carretera. */

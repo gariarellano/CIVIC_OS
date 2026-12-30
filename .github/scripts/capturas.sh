@@ -26,6 +26,17 @@ PY
   adb shell "run-as com.civicos.app mkdir -p files/datastore && run-as com.civicos.app cp /data/local/tmp/ajustes.pb files/datastore/civic_os_preferences.preferences_pb"
 }
 if [ "${1:-}" = simulador ]; then ajustes data_source=SIMULATOR technical_mode=si; fi
+# GPS de mentira: un auto que va por el centro de Morelia, para que el mapa tenga qué mostrar.
+manejar() {
+  local i=0
+  while true; do
+    adb emu geo fix "$(awk -v i=$i 'BEGIN { printf "%.6f", -101.2010 + (i % 120) * 0.000100 }')" "$(awk -v i=$i 'BEGIN { printf "%.6f", 19.7023 + (i % 120) * 0.000004 }')" 1900 8 20 >/dev/null 2>&1
+    i=$((i + 1)); sleep 1
+  done
+}
+manejar &
+MANEJAR=$!
+trap 'kill $MANEJAR 2>/dev/null' EXIT
 adb logcat -c
 adb shell monkey -p com.civicos.app -c android.intent.category.LAUNCHER 1
 sleep 12

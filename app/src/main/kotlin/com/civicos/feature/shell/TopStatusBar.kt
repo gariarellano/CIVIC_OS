@@ -49,13 +49,15 @@ import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.designsystem.topPlate
 import com.civicos.core.model.ConnectionState
 import com.civicos.core.model.UnitFormatter
+import com.civicos.feature.dashboard.HomeNotice
+import com.civicos.feature.dashboard.NoticePlate
 
 /** Alto de la barra superior. */
 val TopBarHeight = 64.dp
 
 /**
  * Hora y clima a la izquierda, logotipo al centro y conexión con el auto a la derecha. En la
- * sección Sport el logotipo cede su lugar al interruptor Confort / Sport.
+ * sección Sport el logotipo cede su lugar al interruptor Confort / Sport, y en Inicio a los avisos.
  */
 @Composable
 fun TopStatusBar(
@@ -64,6 +66,9 @@ fun TopStatusBar(
     sportOn: Boolean,
     onSportChange: (Boolean) -> Unit,
     onOpenObd: () -> Unit,
+    /** Aviso de Inicio, o null para dejar el logotipo. */
+    notice: HomeNotice?,
+    onOpenNotice: (String) -> Unit,
 ) {
     val colors = CivicTheme.colors
     Box(Modifier.fillMaxWidth().height(TopBarHeight).topPlate(colors)) {
@@ -78,6 +83,8 @@ fun TopStatusBar(
         }
         if (showModeSwitch) {
             DriveModeSwitch(sportOn, onSportChange, Modifier.align(Alignment.Center))
+        } else if (notice != null) {
+            NoticePlate(notice, onOpenNotice, Modifier.align(Alignment.Center).width(372.dp))
         } else {
             Logo(Modifier.align(Alignment.Center))
         }

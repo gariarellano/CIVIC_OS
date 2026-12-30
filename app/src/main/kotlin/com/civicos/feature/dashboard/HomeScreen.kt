@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -65,18 +64,15 @@ import com.civicos.core.designsystem.contentOn
 import com.civicos.core.designsystem.figureStyle
 import com.civicos.core.model.BatteryHealthEvaluator
 import com.civicos.core.model.ConnectionState
-import com.civicos.core.model.DataSourceType
 import com.civicos.core.model.GearPosition
 import com.civicos.core.model.HondaReading
-import com.civicos.core.model.MaintenanceLevel
 import com.civicos.core.model.RangeEstimator
 import com.civicos.core.model.Severity
 import com.civicos.core.model.UnitFormatter
-import com.civicos.core.model.VehicleWarning
 import com.civicos.core.model.WarningEvaluator
-import com.civicos.feature.shell.HealthTab
 import com.civicos.feature.shell.Routes
 import com.civicos.feature.shell.VehicleUiState
+import com.civicos.feature.map.MapCard
 import com.civicos.launcher.DockShortcut
 import com.civicos.launcher.LauncherViewModel
 import com.civicos.media.NowPlayingCard
@@ -86,7 +82,7 @@ import kotlinx.coroutines.delay
 
 /**
  * Inicio: el tablero (arco de RPM con la velocidad y el auto al centro) manda; debajo la
- * música y el viaje, y a la derecha el tanque de gasolina con los accesos a otras apps.
+ * música y el mapa, y a la derecha el tanque de gasolina con los accesos a otras apps.
  */
 @Composable
 fun HomeScreen(
@@ -94,8 +90,6 @@ fun HomeScreen(
     launcher: LauncherViewModel,
     onOpenRoute: (String) -> Unit,
     onOpenShortcut: (DockShortcut) -> Unit,
-    /** Versión publicada que falta instalar, o null. */
-    newVersion: String?,
 ) {
     // Se mira antes de que el tablero marque la presentación como vista.
     val intro = remember { !IntroState.played }
@@ -118,11 +112,11 @@ fun HomeScreen(
                     onNext = launcher::next,
                     onPrevious = launcher::previous,
                     onOpenSource = launcher::openMediaSource,
-                    modifier = Modifier.weight(1.15f).fillMaxHeight(),
-                )
-                TripCard(
-                    state.currentTrip, state.preferences.units.distance, homeNotice(state, newVersion), onOpenRoute,
                     modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                MapCard(
+                    gpsEnabled = state.system.gpsEnabled, onOpen = { onOpenRoute(Routes.MAP) },
+                    modifier = Modifier.weight(1.2f).fillMaxHeight(),
                 )
             }
         }
@@ -242,33 +236,6 @@ private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: 
         }
     }
 }
-
-/** Lo más urgente que hay que decir, o cómo empezar si el auto todavía no está conectado. */
-@Composable
-@ReadOnlyComposable
-private fun homeNotice(state: VehicleUiState, newVersion: String?): HomeNotice? {
-    val colors = CivicTheme.colors
-    val warning = state.warnings.firstOrNull { it in CRITICAL } ?: state.warnings.firstOrNull()
-    val service = state.nextService?.takeIf { it.level == MaintenanceLevel.DUE || it.level == MaintenanceLevel.SOON }
-    return when {
-        warning != null -> HomeNotice(
-            warning.label + if (state.snapshot.source.isSimulated) " (simulado)" else "",
-            if (warning in CRITICAL) colors.danger else colors.warning, Routes.health(), critical = warning in CRITICAL,
-        )
-        state.snapshot.source == DataSourceType.NONE && state.connection is ConnectionState.Disconnected ->
-            HomeNotice("Conecta tu escáner para ver el auto", colors.primary, Routes.OBD, critical = false)
-        service != null -> HomeNotice(
-            service.reminderText(), if (service.level == MaintenanceLevel.DUE) colors.danger else colors.warning,
-            Routes.health(HealthTab.MAINTENANCE), critical = false,
-        )
-        // Lo último en importancia y sólo con el auto parado: se instala así.
-        newVersion != null && (state.snapshot.speedKmh ?: 0.0) < 1.0 ->
-            HomeNotice("Hay una versión nueva: $newVersion", colors.primary, Routes.SETTINGS, critical = false)
-        else -> null
-    }
-}
-
-private val CRITICAL = setOf(VehicleWarning.OVERHEATING, VehicleWarning.LOW_BATTERY)
 
 /** Lo que conviene vigilar sin salir de Inicio. */
 @Composable

@@ -48,7 +48,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 
 | Sección | Qué hay |
 |---|---|
-| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, viaje en curso y favoritos. |
+| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, mapa en vivo y favoritos. |
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |

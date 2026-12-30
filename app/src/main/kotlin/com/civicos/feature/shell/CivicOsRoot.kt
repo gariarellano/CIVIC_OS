@@ -59,6 +59,7 @@ import com.civicos.core.designsystem.SportLightColors
 import com.civicos.core.model.MaintenanceLevel
 import com.civicos.core.model.MaintenanceStatus
 import com.civicos.feature.dashboard.HomeScreen
+import com.civicos.feature.dashboard.homeNotice
 import com.civicos.feature.developer.DeveloperScreen
 import com.civicos.feature.honda.HondaDataScreen
 import com.civicos.feature.maintenance.MaintenanceViewModel
@@ -141,7 +142,8 @@ fun MainShell(
 
     CompositionLocalProvider(LocalCivicColors provides shellColors) {
         Box(Modifier.fillMaxSize()) {
-            CockpitBackground(vivid = currentRoute == null || currentRoute == Routes.HOME, Modifier.fillMaxSize())
+            val onHome = currentRoute == null || currentRoute == Routes.HOME
+            CockpitBackground(vivid = onHome, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize()) {
                 TopStatusBar(
                     state = state,
@@ -149,6 +151,8 @@ fun MainShell(
                     sportOn = sportOn,
                     onSportChange = driveMode::setSport,
                     onOpenObd = { nav.navigateSingle(Routes.OBD) },
+                    notice = if (onHome) homeNotice(state, update.release?.version?.toString()) else null,
+                    onOpenNotice = { nav.navigateSingle(it) },
                 )
                 Row(Modifier.weight(1f)) {
                     NavRail(
@@ -156,7 +160,7 @@ fun MainShell(
                         onSelect = { d -> nav.navigateSingle(d.route) },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
-                        ContentNavHost(nav, state, launcher, openShortcut, update.release?.version?.toString())
+                        ContentNavHost(nav, state, launcher, openShortcut)
                     }
                 }
             }
@@ -262,7 +266,6 @@ private fun ContentNavHost(
     state: VehicleUiState,
     launcher: LauncherViewModel,
     openShortcut: (DockShortcut) -> Unit,
-    newVersion: String?,
 ) {
     val animate = LocalAnimationsEnabled.current
     NavHost(
@@ -283,7 +286,6 @@ private fun ContentNavHost(
                 launcher = launcher,
                 onOpenRoute = { nav.navigateSingle(it) },
                 onOpenShortcut = openShortcut,
-                newVersion = newVersion,
             )
         }
         composable(
