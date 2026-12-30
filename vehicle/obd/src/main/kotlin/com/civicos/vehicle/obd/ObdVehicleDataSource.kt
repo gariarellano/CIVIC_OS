@@ -29,10 +29,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 data class ObdPollingConfig(
-    /** Intervalo para RPM, velocidad, acelerador y carga. */
+    /** Descanso del escáner por cada cinco consultas comunes; se reparte entre los turnos. */
     val fastIntervalMs: Long = 250L,
-    /** Cada cuántos ciclos rápidos se consultan los PIDs lentos (temperaturas, combustible...). */
-    val slowEveryNCycles: Int = 8,
     /**
      * Descanso entre datos Honda (palanca, freno, A/C, transmisión), en veces lo que tardó el último:
      * así un escáner lento no deja sin turno a las RPM y la velocidad. En movimiento pesan más.
@@ -40,8 +38,6 @@ data class ObdPollingConfig(
     val hondaRestStopped: Double = 1.0,
     val hondaRestMoving: Double = 2.0,
     val hondaMinRestMs: Long = 500L,
-    /** Cada cuántos ciclos se lee el contador de km (cambia de km en km, no urge). */
-    val distanceEveryNCycles: Int = 80,
     /**
      * Atajos de la 0.13.2: agrupar datos, cortar la espera y varias consultas Honda seguidas. Apagados:
      * en el Civic salieron más «datos obsoletos» con ellos. Falta medir en el auto cuál lo causa.
@@ -111,6 +107,7 @@ data class HondaLinkStatus(
     /** Cómo se piden los datos comunes con este escáner y cuántos llegan por segundo. */
     val readMode: ReadMode = ReadMode.SAFE,
     val standardPerSecond: Double? = null,
+    val rpmPerSecond: Double? = null,
     val last: Map<String, HondaExchange> = emptyMap(),
     /** Veces que se perdió la conexión desde que se abrió la app, y por qué la última. */
     val drops: Int = 0,
@@ -165,20 +162,6 @@ class ObdVehicleDataSource(
     /** Última vez que el sondeo estuvo en pausa a propósito (mediciones): no cuenta como dato obsoleto. */
     private var pausedAtMs = 0L
     @Volatile private var connection: Elm327Connection? = null
-
-    val fastPids = listOf(
-        StandardPid.ENGINE_RPM, StandardPid.VEHICLE_SPEED,
-        StandardPid.THROTTLE_POSITION, StandardPid.ENGINE_LOAD,
-        // El MAF va en el ciclo rápido para que el consumo instantáneo siga a la velocidad.
-        StandardPid.MAF_AIR_FLOW,
-    )
-    val slowPids = listOf(
-        StandardPid.COOLANT_TEMP, StandardPid.INTAKE_AIR_TEMP, StandardPid.INTAKE_MANIFOLD_PRESSURE,
-        StandardPid.FUEL_LEVEL, StandardPid.CONTROL_MODULE_VOLTAGE,
-        StandardPid.ENGINE_OIL_TEMP, StandardPid.SHORT_TERM_FUEL_TRIM_B1, StandardPid.LONG_TERM_FUEL_TRIM_B1,
-        // Si la ECU no soporta 0146 no se muestra temperatura exterior (nunca se sustituye por la de admisión).
-        StandardPid.AMBIENT_AIR_TEMP,
-    )
 
     override suspend fun start() {
         if (job?.isActive == true) return
@@ -240,34 +223,37 @@ class ObdVehicleDataSource(
     }
 
     private suspend fun pollUntilFailure(conn: Elm327Connection) {
-        var cycle = 0
         var consecutiveFailures = 0
-        var emptyCycles = 0
+        var emptyTurns = 0
         val honda = if (conn.protocol == Elm327Protocol.ISO_15765_4_CAN_29_500) HondaLivePoller(clock) else null
         var nextHondaMs = 0L
         val supported = _supportedPids.value
+        val schedule = StandardSchedule(clock, supported)
+        val rpm = StandardPid.ENGINE_RPM.takeIf { it.pidNumber in supported }
         var mode = chooseReadMode(conn, supported)
         var misses = 0
         _hondaLink.update { it.copy(readMode = mode) }
         var windowStart = clock()
         var decodedInWindow = 0
+        var rpmInWindow = 0
+        // Cada turno pide las RPM y, después, una sola cosa más: un dato Honda o el dato común más atrasado.
         while (true) {
             if (pollingPaused) {
                 pausedAtMs = clock()
                 delay(100)
                 continue
             }
-            val cycleStart = clock()
-            val pids = buildList {
-                addAll(fastPids.filter { it.pidNumber in supported })
-                if (cycle % config.slowEveryNCycles == 0) addAll(slowPids.filter { it.pidNumber in supported })
-            }
-            var decodedThisCycle = 0
-            val cycleMode = mode
-            for (group in cycleMode.groups(pids)) {
-                var response = conn.execute(cycleMode.command(group))
+            val turnStart = clock()
+            // Sin respuestas en el turno anterior, primero se recupera lo principal.
+            val hondaTurn = honda != null && turnStart >= nextHondaMs && emptyTurns == 0
+            val item = if (hondaTurn) null else schedule.next()
+            val pids = listOfNotNull(rpm, item?.pid?.takeIf { item != StandardSchedule.Item.DISTANCE })
+            val decoded = mutableSetOf<StandardPid>()
+            val turnMode = mode
+            for (group in turnMode.groups(pids)) {
+                var response = conn.execute(turnMode.command(group))
                 var values = Elm327ResponseParser.decodeGroup(response, group)
-                if (cycleMode != ReadMode.SAFE) {
+                if (turnMode != ReadMode.SAFE) {
                     if (values.size == group.size) {
                         if (misses > 0) misses--
                     } else {
@@ -296,31 +282,31 @@ class ObdVehicleDataSource(
                 }
                 consecutiveFailures = 0
                 values.forEach { (pid, value) -> applyValue(pid, value) }
-                decodedThisCycle += values.size
+                decoded += values.keys
             }
-            decodedInWindow += decodedThisCycle
-            if (clock() - windowStart >= RATE_WINDOW_MS) {
-                val rate = decodedInWindow * 1000.0 / (clock() - windowStart)
-                _hondaLink.update { it.copy(standardPerSecond = rate) }
-                windowStart = clock()
-                decodedInWindow = 0
+            if (item != null) {
+                val answered = when (item) {
+                    StandardSchedule.Item.ADAPTER_VOLTAGE -> pollAdapterVoltage(conn)
+                    StandardSchedule.Item.CHECK_ENGINE -> pollCheckEngine(conn)
+                    StandardSchedule.Item.DISTANCE -> pollDistance(conn)
+                    else -> item.pid in decoded
+                }
+                schedule.onAsked(item, turnStart, answered)
             }
-            // Si nada útil llegó en toda la vuelta, el encabezado pudo quedar mal: se regresa al normal.
-            if (pids.isNotEmpty() && decodedThisCycle == 0) {
-                emptyCycles++
-                if (emptyCycles >= 2) {
+            // Si nada útil llegó en varios turnos, el encabezado pudo quedar mal: se regresa al normal.
+            if (pids.isNotEmpty() && decoded.isEmpty()) {
+                emptyTurns++
+                if (emptyTurns >= MAX_EMPTY_TURNS) {
                     conn.restoreDefaultHeader()
-                    emptyCycles = 0
+                    emptyTurns = 0
                 }
             } else {
-                emptyCycles = 0
+                emptyTurns = 0
             }
-            if (cycle % config.slowEveryNCycles == 0) pollSlowExtras(conn, supported)
-            if (cycle % config.distanceEveryNCycles == 0) pollDistance(conn, supported)
             if (honda != null) {
-                val stopped = isStopped()
                 // Con el sondeo normal atrasado primero se pone al corriente lo principal.
-                if (clock() >= nextHondaMs && decodedThisCycle > 0) {
+                if (hondaTurn && emptyTurns == 0) {
+                    val stopped = isStopped()
                     val started = clock()
                     pollHonda(conn, honda, stopped)
                     val rest = (clock() - started) * if (stopped) config.hondaRestStopped else config.hondaRestMoving
@@ -329,10 +315,21 @@ class ObdVehicleDataSource(
                 }
                 _snapshot.update { honda.applyTo(it, isStopped()) }
             }
-            cycle++
-            // El intervalo es de vuelta a vuelta: si ésta ya tardó más, no se espera otra vez completo.
-            // Sin atajos el escáner siempre descansa el intervalo entero, como en la 0.13.1.
-            delay(if (config.shortcuts) (config.fastIntervalMs - (clock() - cycleStart)).coerceAtLeast(MIN_PAUSE_MS) else config.fastIntervalMs)
+            decodedInWindow += decoded.size
+            if (StandardPid.ENGINE_RPM in decoded) rpmInWindow++
+            val window = clock() - windowStart
+            if (window >= RATE_WINDOW_MS) {
+                val perSecond = decodedInWindow * 1000.0 / window
+                val rpmRate = rpmInWindow * 1000.0 / window
+                _hondaLink.update { it.copy(standardPerSecond = perSecond, rpmPerSecond = rpmRate) }
+                windowStart = clock()
+                decodedInWindow = 0
+                rpmInWindow = 0
+            }
+            // El mismo descanso total de antes, repartido: cinco consultas seguidas tenían un intervalo completo.
+            val rest = config.fastIntervalMs * QUERIES_PER_TURN / QUERIES_PER_INTERVAL
+            // Con atajos el intervalo es de turno a turno: si éste ya tardó más, no se espera otra vez completo.
+            delay((if (config.shortcuts) rest - (clock() - turnStart) else rest).coerceAtLeast(MIN_PAUSE_MS))
         }
     }
 
@@ -424,14 +421,15 @@ class ObdVehicleDataSource(
      * De este contador depende el kilometraje guardado, así que un cambio sólo se acepta
      * si dos lecturas seguidas coinciden (una respuesta dañada no debe moverlo).
      */
-    private suspend fun pollDistance(conn: Elm327Connection, supported: Set<Int>) {
+    private suspend fun pollDistance(conn: Elm327Connection): Boolean {
         val pid = StandardPid.DISTANCE_SINCE_CLEAR
-        if (pid.pidNumber !in supported) return
         suspend fun read(): Int? = Elm327ResponseParser.decodePid(conn.execute(pid.command), pid)?.toInt()
-        val first = read() ?: return
-        if (first == _snapshot.value.distanceSinceClearKm) return
-        val second = read() ?: return
-        if (second - first in 0..1) applyValue(pid, second.toDouble())
+        val first = read() ?: return false
+        if (first == _snapshot.value.distanceSinceClearKm) return true
+        val second = read() ?: return false
+        if (second - first !in 0..1) return false
+        applyValue(pid, second.toDouble())
+        return true
     }
 
     /** Se llama justo antes de guardar un dato nuevo: anota si hubo una pausa que la pantalla mostró como obsoleta. */
@@ -447,20 +445,19 @@ class ObdVehicleDataSource(
         }
     }
 
-    private suspend fun pollSlowExtras(conn: Elm327Connection, supported: Set<Int>) {
-        if (0x01 in supported) {
-            Elm327ResponseParser.parseMonitorStatus(conn.execute("0101"))?.let { status ->
-                noteGap()
-                _snapshot.update {
-                    it.copy(checkEngineOn = status.milOn, reportedDtcCount = status.dtcCount, timestampMs = clock())
-                }
-            }
-        }
-        // Voltaje medido por el adaptador en el pin 16 del conector OBD2.
-        Elm327ResponseParser.parseAdapterVoltage(conn.execute("ATRV"))?.let { v ->
-            noteGap()
-            _snapshot.update { it.copy(adapterVoltage = v, timestampMs = clock()) }
-        }
+    private suspend fun pollCheckEngine(conn: Elm327Connection): Boolean {
+        val status = Elm327ResponseParser.parseMonitorStatus(conn.execute("0101")) ?: return false
+        noteGap()
+        _snapshot.update { it.copy(checkEngineOn = status.milOn, reportedDtcCount = status.dtcCount, timestampMs = clock()) }
+        return true
+    }
+
+    /** Voltaje medido por el adaptador en el pin 16 del conector OBD2. */
+    private suspend fun pollAdapterVoltage(conn: Elm327Connection): Boolean {
+        val v = Elm327ResponseParser.parseAdapterVoltage(conn.execute("ATRV")) ?: return false
+        noteGap()
+        _snapshot.update { it.copy(adapterVoltage = v, timestampMs = clock()) }
+        return true
     }
 
     private fun applyValue(pid: StandardPid, value: Double) {
@@ -757,6 +754,9 @@ class ObdVehicleDataSource(
         private const val HONDA_BURST_MS = 700L
         private const val HONDA_MAX_PER_BURST = 3
         private const val MIN_PAUSE_MS = 20L
+        private const val QUERIES_PER_TURN = 2
+        private const val QUERIES_PER_INTERVAL = 5
+        private const val MAX_EMPTY_TURNS = 3
         private const val MODE_TEST_READS = 3
         private const val MEASURE_STANDARD_READS = 10
         private const val MEASURE_BLOCK_READS = 5

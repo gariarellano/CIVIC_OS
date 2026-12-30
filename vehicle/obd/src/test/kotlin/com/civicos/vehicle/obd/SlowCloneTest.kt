@@ -16,7 +16,13 @@ class SlowCloneTest {
     private data class Result(
         val worstAgeMs: Long, val stalePercent: Int, val gear: Int, val transmission: Int, val ac: Int,
         val interruptions: Int, val connections: Int, val rpmPerSecond: Double,
-    )
+        /** Cada comando que se mandó durante la medición, con su hora. */
+        val sent: List<Pair<String, Long>>,
+    ) {
+        override fun toString() = "peor $worstAgeMs ms, obsoleto $stalePercent %, palanca $gear %, transmisión $transmission %, A/C $ac %, " +
+            "interrupciones $interruptions, conexiones $connections, RPM %.1f/s".format(rpmPerSecond)
+        fun gaps(command: String): List<Long> = sent.filter { it.first == command }.map { it.second }.zipWithNext { a, b -> b - a }
+    }
 
     private fun hex(b: List<Int>) = b.joinToString("") { it.toString(16).uppercase().padStart(2, '0') }
 
@@ -29,7 +35,7 @@ class SlowCloneTest {
         return (listOf(first) + kept.map { it.second }).take(5).joinToString("\r")
     }
 
-    private fun simulate(hondaMs: IntRange, speed: Int = 0, seconds: Int = 180, losses: Boolean = true, ignores: Boolean = false, real: Boolean = false, shortcuts: Boolean = false, fast: Boolean = false, hangMs: Long = 20): Result {
+    private fun simulate(hondaMs: IntRange, speed: Int = 0, seconds: Int = 180, losses: Boolean = true, ignores: Boolean = false, real: Boolean = false, shortcuts: Boolean = false, fast: Boolean = false, hangMs: Long = 20, standard: Boolean = false): Result {
         lateinit var result: Result
         runTest {
             val transport = SlowCloneTransport(
@@ -40,7 +46,9 @@ class SlowCloneTest {
                         c == "ATDPN" -> "A7"
                         c == "ATRV" -> "14.1V"
                         c.startsWith("AT") -> "OK"
-                        c == "0100" -> "4100983B0011"
+                        c == "0100" -> if (standard) "4100983B8011" else "4100983B0011"
+                        c == "0120" && standard -> "412080020001"
+                        c == "0140" && standard -> "414044000000"
                         c == "0101" -> "410100076500"
                         c == "010C" -> "410C0BB8"
                         c == "010D" -> "410D" + hex(listOf(speed))
@@ -73,6 +81,7 @@ class SlowCloneTest {
             var worst = 0L
             var stale = 0; var gear = 0; var atf = 0; var ac = 0
             val samples = seconds * 4
+            val sentBefore = transport.sent.size
             val rpmBefore = transport.sent.count { it.startsWith("010C") }
             repeat(samples) {
                 advanceTimeBy(250)
@@ -87,7 +96,7 @@ class SlowCloneTest {
             }
             fun pct(n: Int) = n * 100 / samples
             val rpm = (transport.sent.count { it.startsWith("010C") } - rpmBefore) / seconds.toDouble()
-            result = Result(worst, pct(stale), pct(gear), pct(atf), pct(ac), transport.interruptions, transport.opened, rpm)
+            result = Result(worst, pct(stale), pct(gear), pct(atf), pct(ac), transport.interruptions, transport.opened, rpm, transport.sent.zip(transport.sentAt).drop(sentBefore))
             source.stop()
         }
         return result
@@ -102,6 +111,28 @@ class SlowCloneTest {
             assertTrue(case, r.gear >= 85 && r.transmission >= 80 && r.ac >= 60)
             assertTrue(case, r.worstAgeMs < 3_000 && r.rpmPerSecond > 0.6)
             assertEquals(case, 1, r.connections)
+        }
+    }
+
+    /** Lo que pidió el usuario en la 0.15.0: las RPM un turno sí y uno no, y lo lento de uno en uno. */
+    @Test
+    fun `rpm goes first and every other datum shares the remaining turns`() {
+        for (speed in listOf(0, 60)) for (block in listOf(550..700, 700..900, 1100..1500)) {
+            val r = simulate(block, speed, seconds = 300, real = true, standard = true)
+            println("$block a $speed km/h: $r; " + r.sent.map { it.first }.distinct().filter { !it.startsWith("AT") || it == "ATRV" }.sorted()
+                .joinToString { c -> "$c %.1f".format(r.gaps(c).average() / 1000) })
+            // Entre dos consultas de RPM nunca hay más de una cosa (los AT del bloque Honda son parte de él).
+            var between = 0
+            for ((command, _) in r.sent) {
+                if (command == "010C") between = 0
+                else if (!command.startsWith("AT") || command == "ATRV") assertTrue("$command de más: $r", ++between <= 1)
+            }
+            assertTrue("$r", r.rpmPerSecond > 1.7 && r.stalePercent == 0 && r.connections == 1)
+            assertTrue("010D: $r", r.gaps("010D").average() < 1_500)
+            for (c in listOf("0110", "0111")) assertTrue("$c: $r", r.gaps(c).average() < 5_000)
+            assertTrue("0105: $r", r.gaps("0105").average() < 30_000)
+            // Nada se queda sin turno.
+            for (c in listOf("012F", "0142", "0146", "010F", "010B", "0101", "ATRV")) assertTrue("$c: $r", r.gaps(c).max() < 180_000)
         }
     }
 
