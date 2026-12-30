@@ -22,13 +22,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.civicos.core.designsystem.CivicTheme
 import com.civicos.core.designsystem.glassPanel
 
 /** Mapa en vivo de Inicio, con la calle donde vas. Al tocarlo se abre en grande. */
 @Composable
-fun MapCard(gpsEnabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier, viewModel: MapViewModel = hiltViewModel()) {
+fun MapCard(viewModel: MapViewModel, gpsEnabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val colors = CivicTheme.colors
     val feed = rememberMapFeed(viewModel, gpsEnabled)
     val ground = if (colors.isDark) colors.surface else colors.cardElevated
@@ -43,6 +42,8 @@ fun MapCard(gpsEnabled: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifi
                     // Capa propia: al moverse el mapa no se vuelve a dibujar el resto de Inicio.
                     modifier = Modifier.fillMaxSize().graphicsLayer { clip = true },
                     labelSize = 25.sp, frameDelayMs = 60L,
+                    // Los nombres empiezan debajo del título.
+                    labelsFrom = 0.26f,
                 )
             }
             Text(

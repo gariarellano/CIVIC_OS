@@ -73,6 +73,7 @@ import com.civicos.core.model.WarningEvaluator
 import com.civicos.feature.shell.Routes
 import com.civicos.feature.shell.VehicleUiState
 import com.civicos.feature.map.MapCard
+import com.civicos.feature.map.MapViewModel
 import com.civicos.launcher.DockShortcut
 import com.civicos.launcher.LauncherViewModel
 import com.civicos.media.NowPlayingCard
@@ -88,6 +89,7 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     state: VehicleUiState,
     launcher: LauncherViewModel,
+    map: MapViewModel,
     onOpenRoute: (String) -> Unit,
     onOpenShortcut: (DockShortcut) -> Unit,
 ) {
@@ -115,7 +117,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 MapCard(
-                    gpsEnabled = state.system.gpsEnabled, onOpen = { onOpenRoute(Routes.MAP) },
+                    map, gpsEnabled = state.system.gpsEnabled, onOpen = { onOpenRoute(Routes.MAP) },
                     modifier = Modifier.weight(1.2f).fillMaxHeight(),
                 )
             }

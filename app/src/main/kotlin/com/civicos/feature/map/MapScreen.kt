@@ -21,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.civicos.core.designsystem.CardShape
 import com.civicos.core.designsystem.CivicButton
 import com.civicos.core.designsystem.CivicTheme
@@ -38,7 +37,7 @@ private object MapPermissionState {
  * gira debajo. No da rutas. En Michoacán funciona sin internet.
  */
 @Composable
-fun MapScreen(state: VehicleUiState, viewModel: MapViewModel = hiltViewModel()) {
+fun MapScreen(state: VehicleUiState, viewModel: MapViewModel) {
     val colors = CivicTheme.colors
     val feed = rememberMapFeed(viewModel, state.system.gpsEnabled)
     LaunchedEffect(Unit) {

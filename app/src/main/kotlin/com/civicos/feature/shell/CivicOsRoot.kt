@@ -64,6 +64,7 @@ import com.civicos.feature.developer.DeveloperScreen
 import com.civicos.feature.honda.HondaDataScreen
 import com.civicos.feature.maintenance.MaintenanceViewModel
 import com.civicos.feature.map.MapScreen
+import com.civicos.feature.map.MapViewModel
 import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
@@ -268,6 +269,8 @@ private fun ContentNavHost(
     openShortcut: (DockShortcut) -> Unit,
 ) {
     val animate = LocalAnimationsEnabled.current
+    // Uno solo para Inicio y Mapa: al abrirlo en grande las calles ya están cargadas.
+    val map: MapViewModel = hiltViewModel()
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
@@ -284,6 +287,7 @@ private fun ContentNavHost(
             HomeScreen(
                 state = state,
                 launcher = launcher,
+                map = map,
                 onOpenRoute = { nav.navigateSingle(it) },
                 onOpenShortcut = openShortcut,
             )
@@ -303,7 +307,7 @@ private fun ContentNavHost(
             HealthHubScreen(state = state, initialTab = tab)
         }
         composable(Routes.TRIPS) { TripsScreen(state) }
-        composable(Routes.MAP) { MapScreen(state) }
+        composable(Routes.MAP) { MapScreen(state, map) }
         composable(Routes.MEDIA) { MediaScreen(launcher) }
         composable(Routes.APPS) {
             AppsScreen(

@@ -75,7 +75,7 @@ tap "Sport"; shot 05b-sport-encendido
 tap "Inicio"; sleep 3; shot 05c-inicio-sport
 tap "Sport"; tap "Confort"
 tap "Viajes"; shot 06-viajes
-tap "Mapa"; shot 06b-mapa
+tap "Mapa"; sleep 3; shot 06b-mapa
 tap "Media"; shot 07-media
 tap "Apps"; shot 08-apps
 tap "Ajustes"; shot 09-ajustes

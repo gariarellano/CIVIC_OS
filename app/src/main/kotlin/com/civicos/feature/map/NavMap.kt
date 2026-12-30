@@ -81,6 +81,8 @@ fun NavMap(
     labelSize: TextUnit = 19.sp,
     /** Descanso entre cuadros: en chico se nota menos y deja aire al tablero. */
     frameDelayMs: Long = 28L,
+    /** Parte de arriba, de 0 a 1, donde no van nombres de calles. */
+    labelsFrom: Float = 0.12f,
 ) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
@@ -186,7 +188,7 @@ fun NavMap(
             drawRect(
                 Brush.verticalGradient(0f to ground, 0.16f to ground.copy(alpha = 0.85f), 0.42f to ground.copy(alpha = 0f), endY = size.height),
             )
-            drawLabels(camera, scene, labels, if (colors.isDark) Color(0xFF05080D) else Color(0xFF0C1D30))
+            drawLabels(camera, scene, labels, if (colors.isDark) Color(0xFF05080D) else Color(0xFF0C1D30), labelsFrom)
         }
         if (cam.ready) {
             drawCar(Offset(carX, carY), colors.primary, known = fix?.bearingDeg != null)
@@ -307,7 +309,7 @@ private fun pickLabels(fix: MapFix, scene: RoadScene, streetName: String?): List
 }
 
 /** Nombres siempre derechos, sin encimarse entre sí ni tapar el auto. */
-private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: List<RoadLabel>, plate: Color) {
+private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: List<RoadLabel>, plate: Color, from: Float) {
     val px = 9.dp.toPx()
     val py = 4.dp.toPx()
     val taken = ArrayList<Rect>(8)
@@ -321,7 +323,7 @@ private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: Li
         val w = label.text.size.width + px * 2
         val h = label.text.size.height + py * 2
         val box = Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        if (box.left < 8f || box.right > size.width - 8f || box.top < size.height * 0.12f || box.bottom > size.height * 0.94f) continue
+        if (box.left < 8f || box.right > size.width - 8f || box.top < size.height * from || box.bottom > size.height * 0.94f) continue
         if (taken.any { it.overlaps(box.inflate(px)) }) continue
         taken += box
         drawRoundRect(plate.copy(alpha = 0.82f), box.topLeft, box.size, CornerRadius(6.dp.toPx()))
