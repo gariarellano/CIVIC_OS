@@ -40,7 +40,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 |---|---|
 | <img src="docs/capturas/inicio-confort.jpg" alt="Inicio en modo Confort" width="420"> | <img src="docs/capturas/sport.jpg" alt="Sección Sport con el manómetro del turbo" width="420"> |
 | **Mapa** | **Inicio en Sport** |
-| <img src="docs/capturas/mapa.png" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.jpg" alt="Inicio en Sport" width="420"> |
+| <img src="docs/capturas/mapa.jpg" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.jpg" alt="Inicio en Sport" width="420"> |
 | **Salud del auto** | **Ajustes → Modo técnico** |
 | <img src="docs/capturas/salud.jpg" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.jpg" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
 
