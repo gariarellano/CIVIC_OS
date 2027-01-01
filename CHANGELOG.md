@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.16.0] — 2026-12-30
+### Cambiado
+- Inicio: el mapa en vivo reemplaza a la tarjeta del viaje. Muestra la calle donde vas y al tocarlo se abre en grande. El viaje
+  sigue completo en Viajes.
+- Los avisos de Inicio (alertas, servicios, escáner sin conectar) salen arriba, en la placa del logotipo.
+
 ## [0.15.0] — 2026-12-30
 ### Cambiado
 - Las RPM van primero: se piden un turno sí y uno no, y entre ellas va una sola cosa más. La gasolina, las temperaturas y los

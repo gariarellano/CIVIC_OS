@@ -40,7 +40,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 |---|---|
 | <img src="docs/capturas/inicio-confort.jpg" alt="Inicio en modo Confort" width="420"> | <img src="docs/capturas/sport.jpg" alt="Sección Sport con el manómetro del turbo" width="420"> |
 | **Mapa** | **Inicio en Sport** |
-| <img src="docs/capturas/mapa.png" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.jpg" alt="Inicio en Sport" width="420"> |
+| <img src="docs/capturas/mapa.jpg" alt="Mapa con el nombre de la calle" width="420"> | <img src="docs/capturas/inicio-sport.jpg" alt="Inicio en Sport" width="420"> |
 | **Salud del auto** | **Ajustes → Modo técnico** |
 | <img src="docs/capturas/salud.jpg" alt="Salud del auto con puntaje" width="420"> | <img src="docs/capturas/ajustes.jpg" alt="Ajustes con la tarjeta Modo técnico" width="420"> |
 
@@ -48,7 +48,7 @@ Aplicación Android nativa para el estéreo Android aftermarket de un **Honda Ci
 
 | Sección | Qué hay |
 |---|---|
-| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, viaje en curso y favoritos. |
+| **Inicio** | Arco de RPM, velocidad, palanca y foto del Civic; motor, transmisión, batería y A/C; tanque de gasolina con autonomía; música, mapa en vivo y favoritos. |
 | **Sport** | Turbo simulado con las RPM y el acelerador reales: manómetro, silbido y blow-off encima de tu música, pico y presión máxima. Cronómetro de 0 a 100 km/h. |
 | **Salud** | Puntaje de salud, códigos de falla y datos en vivo, batería (con la carga variable de Honda) y mantenimiento con avisos. |
 | **Viajes** | Consumo instantáneo y promedio, historial de viajes y autonomía con tu consumo real. |

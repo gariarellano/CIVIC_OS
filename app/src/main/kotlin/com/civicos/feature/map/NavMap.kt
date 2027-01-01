@@ -29,6 +29,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.civicos.core.designsystem.CivicTheme
@@ -72,7 +73,17 @@ private class LineBatch {
  * como líneas (sin imágenes), con la calle donde vas iluminada. Sólo repinta mientras algo se mueve.
  */
 @Composable
-fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modifier = Modifier) {
+fun NavMap(
+    fix: MapFix?,
+    scene: RoadScene?,
+    streetName: String?,
+    modifier: Modifier = Modifier,
+    labelSize: TextUnit = 19.sp,
+    /** Descanso entre cuadros: en chico se nota menos y deja aire al tablero. */
+    frameDelayMs: Long = 28L,
+    /** Parte de arriba, de 0 a 1, donde no van nombres de calles. */
+    labelsFrom: Float = 0.12f,
+) {
     val colors = CivicTheme.colors
     val animate = LocalAnimationsEnabled.current
     val cam = remember { CameraState() }
@@ -102,7 +113,7 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
         val start = withFrameMillis { it }
         var last = start
         while (true) {
-            delay(FRAME_DELAY_MS)
+            delay(frameDelayMs)
             val now = withFrameMillis { it }
             val ease = 1.0 - exp(-(now - last) / 350.0)
             last = now
@@ -118,7 +129,7 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
     }
 
     val measurer = rememberTextMeasurer(cacheSize = 48)
-    val labelStyle = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.Medium)
+    val labelStyle = TextStyle(fontSize = labelSize, fontWeight = FontWeight.Medium)
     var labels by remember { mutableStateOf<List<RoadLabel>>(emptyList()) }
     LaunchedEffect(fix, scene, streetName) {
         labels = if (fix == null || scene == null) emptyList() else pickLabels(fix, scene, streetName).map { (road, x, y) ->
@@ -177,7 +188,7 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
             drawRect(
                 Brush.verticalGradient(0f to ground, 0.16f to ground.copy(alpha = 0.85f), 0.42f to ground.copy(alpha = 0f), endY = size.height),
             )
-            drawLabels(camera, scene, labels, if (colors.isDark) Color(0xFF05080D) else Color(0xFF0C1D30))
+            drawLabels(camera, scene, labels, if (colors.isDark) Color(0xFF05080D) else Color(0xFF0C1D30), labelsFrom)
         }
         if (cam.ready) {
             drawCar(Offset(carX, carY), colors.primary, known = fix?.bearingDeg != null)
@@ -186,7 +197,6 @@ fun NavMap(fix: MapFix?, scene: RoadScene?, streetName: String?, modifier: Modif
     }
 }
 
-private const val FRAME_DELAY_MS = 28L
 private val GLOW = listOf(26f to 0.10f, 14f to 0.16f, 6f to 0.25f)
 
 /** Pixeles (dp) por metro: de cerca en ciudad y de lejos en carretera. */
@@ -299,7 +309,7 @@ private fun pickLabels(fix: MapFix, scene: RoadScene, streetName: String?): List
 }
 
 /** Nombres siempre derechos, sin encimarse entre sí ni tapar el auto. */
-private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: List<RoadLabel>, plate: Color) {
+private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: List<RoadLabel>, plate: Color, from: Float) {
     val px = 9.dp.toPx()
     val py = 4.dp.toPx()
     val taken = ArrayList<Rect>(8)
@@ -313,7 +323,7 @@ private fun DrawScope.drawLabels(camera: MapCamera, scene: RoadScene, labels: Li
         val w = label.text.size.width + px * 2
         val h = label.text.size.height + py * 2
         val box = Rect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        if (box.left < 8f || box.right > size.width - 8f || box.top < size.height * 0.12f || box.bottom > size.height * 0.94f) continue
+        if (box.left < 8f || box.right > size.width - 8f || box.top < size.height * from || box.bottom > size.height * 0.94f) continue
         if (taken.any { it.overlaps(box.inflate(px)) }) continue
         taken += box
         drawRoundRect(plate.copy(alpha = 0.82f), box.topLeft, box.size, CornerRadius(6.dp.toPx()))

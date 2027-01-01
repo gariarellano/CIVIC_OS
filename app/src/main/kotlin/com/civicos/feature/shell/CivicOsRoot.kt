@@ -59,10 +59,12 @@ import com.civicos.core.designsystem.SportLightColors
 import com.civicos.core.model.MaintenanceLevel
 import com.civicos.core.model.MaintenanceStatus
 import com.civicos.feature.dashboard.HomeScreen
+import com.civicos.feature.dashboard.homeNotice
 import com.civicos.feature.developer.DeveloperScreen
 import com.civicos.feature.honda.HondaDataScreen
 import com.civicos.feature.maintenance.MaintenanceViewModel
 import com.civicos.feature.map.MapScreen
+import com.civicos.feature.map.MapViewModel
 import com.civicos.feature.obd.ObdConnectionScreen
 import com.civicos.feature.pending.PendingFeatureScreen
 import com.civicos.feature.settings.SettingsScreen
@@ -141,7 +143,8 @@ fun MainShell(
 
     CompositionLocalProvider(LocalCivicColors provides shellColors) {
         Box(Modifier.fillMaxSize()) {
-            CockpitBackground(vivid = currentRoute == null || currentRoute == Routes.HOME, Modifier.fillMaxSize())
+            val onHome = currentRoute == null || currentRoute == Routes.HOME
+            CockpitBackground(vivid = onHome, Modifier.fillMaxSize())
             Column(Modifier.fillMaxSize()) {
                 TopStatusBar(
                     state = state,
@@ -149,6 +152,8 @@ fun MainShell(
                     sportOn = sportOn,
                     onSportChange = driveMode::setSport,
                     onOpenObd = { nav.navigateSingle(Routes.OBD) },
+                    notice = if (onHome) homeNotice(state, update.release?.version?.toString()) else null,
+                    onOpenNotice = { nav.navigateSingle(it) },
                 )
                 Row(Modifier.weight(1f)) {
                     NavRail(
@@ -156,7 +161,7 @@ fun MainShell(
                         onSelect = { d -> nav.navigateSingle(d.route) },
                     )
                     Box(Modifier.weight(1f).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)) {
-                        ContentNavHost(nav, state, launcher, openShortcut, update.release?.version?.toString())
+                        ContentNavHost(nav, state, launcher, openShortcut)
                     }
                 }
             }
@@ -262,9 +267,10 @@ private fun ContentNavHost(
     state: VehicleUiState,
     launcher: LauncherViewModel,
     openShortcut: (DockShortcut) -> Unit,
-    newVersion: String?,
 ) {
     val animate = LocalAnimationsEnabled.current
+    // Uno solo para Inicio y Mapa: al abrirlo en grande las calles ya están cargadas.
+    val map: MapViewModel = hiltViewModel()
     NavHost(
         navController = nav,
         startDestination = Routes.HOME,
@@ -281,9 +287,9 @@ private fun ContentNavHost(
             HomeScreen(
                 state = state,
                 launcher = launcher,
+                map = map,
                 onOpenRoute = { nav.navigateSingle(it) },
                 onOpenShortcut = openShortcut,
-                newVersion = newVersion,
             )
         }
         composable(
@@ -301,7 +307,7 @@ private fun ContentNavHost(
             HealthHubScreen(state = state, initialTab = tab)
         }
         composable(Routes.TRIPS) { TripsScreen(state) }
-        composable(Routes.MAP) { MapScreen(state) }
+        composable(Routes.MAP) { MapScreen(state, map) }
         composable(Routes.MEDIA) { MediaScreen(launcher) }
         composable(Routes.APPS) {
             AppsScreen(

@@ -35,10 +35,11 @@ siempre con texto. Verde, ámbar y naranja son estados, nunca decoración.
 │      │  P R N D  foto del Civic  RPM        │   grande)  │
 │      │  motor  transmisión  batería  aire   │            │
 │      ├───────────────────┬──────────────────┼────────────┤
-│      │ música            │ viaje y avisos   │ favoritos  │
+│      │ música            │ mapa en vivo     │ favoritos  │
 └──────┴───────────────────┴──────────────────┴────────────┘
 ```
 Sport no tiene botón en Inicio: se entra por el menú y ahí la barra superior muestra el interruptor.
+Cuando hay un aviso, en Inicio ocupa el lugar del logotipo.
 
 ## Reglas
 - Un dato que falta sale como N/D. La palanca muestra dónde está la palanca, no la marcha 1–5.
