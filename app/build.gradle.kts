@@ -25,8 +25,8 @@ android {
         applicationId = "com.civicos.app"
         minSdk = 26 // Android 8.0; ajustar según las capacidades reales del estéreo.
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.16.0"
+        versionCode = 24
+        versionName = "0.17.0"
     }
 
     signingConfigs {

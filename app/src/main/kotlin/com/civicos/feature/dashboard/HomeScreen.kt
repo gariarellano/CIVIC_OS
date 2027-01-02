@@ -181,7 +181,7 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
                 )
                 Text(units.speed.symbol, color = colors.secondaryText, fontSize = 20.sp, modifier = unitModifier)
             }
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = 16.dp).width(330.dp), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = 29.dp).width(424.dp), contentAlignment = Alignment.BottomCenter) {
                 LightRoad(speedKmh = s.speedKmh.takeIf { !state.isStale }, modifier = Modifier.fillMaxWidth().aspectRatio(CAR_RATIO))
                 AnimatedCar(
                     // Con datos obsoletos (auto apagado) el motor cuenta como apagado: al volver
@@ -193,7 +193,7 @@ private fun Cluster(state: VehicleUiState, onOpenRoute: (String) -> Unit, modifi
             }
             LeverStrip(
                 s.gear, s.brakePressed, s.agedReadings[HondaReading.GEAR],
-                Modifier.align(Alignment.BottomStart).padding(start = 84.dp),
+                Modifier.align(Alignment.BottomStart).padding(start = 64.dp),
             )
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 112.dp), horizontalAlignment = Alignment.End) {
                 Text("RPM", color = colors.secondaryText, fontSize = 17.sp)
@@ -224,8 +224,8 @@ private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: 
                 GearPosition.entries.forEach { g ->
                     val on = g == gear
                     Box(
-                        Modifier.height(44.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(8.dp))
-                            .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 6.dp),
+                        Modifier.height(44.dp).widthIn(min = 28.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -297,11 +297,14 @@ private fun RowScope.Readout(shown: () -> Float, label: String, value: String, c
     }
 }
 
-private const val CAR_RATIO = 900f / 575f
+private const val CAR_RATIO = 840f / 475f
+
+/** Intensidad de las luces ya encendidas; el destello del arranque llega a 1. */
+private const val LIGHTS_ON = 0.55f
 
 /**
  * Camino de luz bajo el auto. Sus líneas corren hacia atrás a la velocidad real: parado, o sin
- * lectura, se quedan quietas y no gastan nada. Va en la dirección en que apunta la foto.
+ * lectura, no se dibuja y queda sólo el aro del piso. Va en la dirección en que apunta la foto.
  */
 @Composable
 private fun LightRoad(speedKmh: Double?, modifier: Modifier) {
@@ -323,16 +326,17 @@ private fun LightRoad(speedKmh: Double?, modifier: Modifier) {
     }
     val light = colors.primary
     Canvas(modifier) {
+        if ((speedKmh ?: 0.0) < 1.0) return@Canvas
         val w = size.width
         val h = size.height
         // Punto donde se juntan las líneas: la prolongación de las llantas de la foto.
-        val far = Offset(w * 1.9f, h * -0.19f)
+        val far = Offset(w * -1.26f, h * 0.33f)
         fun at(near: Offset, z: Float) = Offset(far.x + (near.x - far.x) / z, far.y + (near.y - far.y) / z)
         val fade = Brush.horizontalGradient(
-            0f to Color.Transparent, 0.3f to light, 0.72f to light, 1f to Color.Transparent, startX = -w * 0.02f, endX = w * 1.28f,
+            0f to Color.Transparent, 0.3f to light, 0.72f to light, 1f to Color.Transparent, startX = -w * 0.05f, endX = w * 1.05f,
         )
-        val outer = Offset(-w * 0.12f, h * 1.27f)
-        val inner = Offset(-w * 0.34f, h * 0.82f)
+        val outer = Offset(w * 1.02f, h * 0.88f)
+        val inner = Offset(w * 1.02f, h * 0.70f)
         for (edge in listOf(outer, inner)) {
             drawLine(fade, at(edge, 0.95f), at(edge, 3.2f), strokeWidth = 14.dp.toPx(), alpha = 0.10f)
             drawLine(fade, at(edge, 0.95f), at(edge, 3.2f), strokeWidth = 2.dp.toPx(), alpha = 0.75f)
@@ -346,10 +350,11 @@ private fun LightRoad(speedKmh: Double?, modifier: Modifier) {
 }
 
 /**
- * Foto del Civic con efectos ligeros: un barrido de luz lo dibuja al abrir la app, faros y calaveras
- * que se encienden con un destello al arrancar el motor y un brillo que
- * recorre la carrocería cada pocos segundos. Las posiciones de las luces son
- * fracciones de la imagen civic_hero (900 × 575, auto mirando a la izquierda).
+ * Imagen del Civic con efectos ligeros: un barrido de luz lo dibuja al abrir la app, los faros se
+ * encienden con un destello al arrancar el motor y un brillo recorre la carrocería cada pocos
+ * segundos. Son tres capas del mismo tamaño (840 × 475, auto mirando a la derecha): el aro y los
+ * reflejos del piso, el auto con los faros apagados y la luz de los faros. Las posiciones de las
+ * luces son fracciones de esa imagen.
  */
 @Composable
 private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modifier) {
@@ -364,21 +369,21 @@ private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modif
     }
 
     // Intensidad de las luces: destello al arrancar y luego encendidas suaves.
-    val lights = remember { Animatable(if (engineRunning && IntroState.lastEngineRunning == true) 0.55f else 0f) }
+    val lights = remember { Animatable(if (engineRunning && IntroState.lastEngineRunning == true) LIGHTS_ON else 0f) }
     LaunchedEffect(engineRunning, animate) {
         // Se recuerda a nivel de proceso para no repetir el destello cada vez que se vuelve a Inicio.
         val previous = IntroState.lastEngineRunning
         IntroState.lastEngineRunning = engineRunning
         when {
             !engineRunning -> if (animate) lights.animateTo(0f, tween(500)) else lights.snapTo(0f)
-            !animate -> lights.snapTo(0.55f)
+            !animate -> lights.snapTo(LIGHTS_ON)
             previous != true -> {
                 if (reveal && previous == null) delay(1_200)
                 lights.snapTo(0f)
                 lights.animateTo(1f, tween(110))
                 lights.animateTo(0.25f, tween(130))
                 lights.animateTo(1f, tween(110))
-                lights.animateTo(0.55f, tween(700))
+                lights.animateTo(LIGHTS_ON, tween(700))
             }
         }
     }
@@ -405,7 +410,7 @@ private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modif
                 if (p >= 1f) {
                     drawContent()
                 } else {
-                    // De la defensa a la cajuela: detrás de la línea de luz el auto ya está.
+                    // De la cajuela a la defensa: detrás de la línea de luz el auto ya está.
                     val x = size.width * p
                     clipRect(right = x) { this@drawWithContent.drawContent() }
                     drawRect(
@@ -416,6 +421,7 @@ private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modif
                 }
             },
     ) {
+        Image(painterResource(R.drawable.civic_piso), contentDescription = null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Image(
             painter = painterResource(R.drawable.civic_hero),
             contentDescription = "Honda Civic 2013 negro",
@@ -441,6 +447,11 @@ private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modif
                     }
                 },
         )
+        Image(
+            painterResource(R.drawable.civic_luces), contentDescription = null,
+            Modifier.fillMaxSize().graphicsLayer { alpha = (lights.value / LIGHTS_ON).coerceIn(0f, 1f) },
+            contentScale = ContentScale.FillBounds,
+        )
         Canvas(Modifier.fillMaxSize()) {
             val l = lights.value
             if (l <= 0.01f) return@Canvas
@@ -451,14 +462,14 @@ private fun AnimatedCar(engineRunning: Boolean, reveal: Boolean, modifier: Modif
                     radius = size.width * radius, center = c,
                 )
             }
-            // Faro delantero (izquierda) y su haz.
-            glow(0.255f, 0.43f, 0.11f, Color(0xFFE8F4FF), 0.85f)
-            glow(0.215f, 0.44f, 0.035f, Color.White, 1f)
-            glow(0.34f, 0.405f, 0.03f, Color(0xFFFFB347), 0.7f)
-            // Luz de la defensa delantera.
-            glow(0.12f, 0.6f, 0.05f, Color(0xFFE8F4FF), 0.35f)
-            // Calavera trasera (extremo derecho).
-            glow(0.975f, 0.18f, 0.07f, Color(0xFFFF2030), 0.9f)
+            // Faros, el cercano y el lejano.
+            glow(0.60f, 0.385f, 0.10f, Color(0xFFE8F4FF), 0.55f)
+            glow(0.892f, 0.385f, 0.07f, Color(0xFFE8F4FF), 0.55f)
+            // Luces de niebla.
+            glow(0.618f, 0.567f, 0.04f, Color(0xFFE8F4FF), 0.35f)
+            glow(0.911f, 0.55f, 0.03f, Color(0xFFE8F4FF), 0.35f)
+            // Calavera trasera (extremo izquierdo).
+            glow(0.08f, 0.28f, 0.06f, Color(0xFFFF2030), 0.7f)
         }
     }
 }

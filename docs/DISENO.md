@@ -18,8 +18,10 @@ El rojo es la luz de la cabina, así que nunca significa falla por sí solo: las
 siempre con texto. Verde, ámbar y naranja son estados, nunca decoración.
 
 ## Profundidad
-- `CockpitBackground`: luz detrás del auto, hexágonos, haces y piso en perspectiva. Se dibuja una vez en una imagen;
-  en Inicio va a toda intensidad y en las demás pantallas a la mitad.
+- `CockpitBackground`: imagen `cabina_fondo` con hexágonos, haces de luz y piso que refleja. Se compone una vez; en
+  Inicio va casi a toda intensidad y en las demás pantallas a la mitad.
+- Auto de Inicio en tres capas del mismo tamaño: `civic_piso` (aro y reflejos), `civic_hero` (auto con faros apagados) y
+  `civic_luces` (faros encendidos, sólo con el motor en marcha).
 - `glassPanel`: tarjeta de cristal con luz arriba. La orilla roja (`neon`) es sólo para los paneles de Inicio.
 
 ## Tipografía
