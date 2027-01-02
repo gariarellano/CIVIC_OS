@@ -224,8 +224,8 @@ private fun LeverStrip(gear: GearPosition?, brakePressed: Boolean?, ageSeconds: 
                 GearPosition.entries.forEach { g ->
                     val on = g == gear
                     Box(
-                        Modifier.height(44.dp).widthIn(min = 32.dp).clip(RoundedCornerShape(8.dp))
-                            .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 6.dp),
+                        Modifier.height(44.dp).widthIn(min = 28.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if (!on) Color.Transparent else if (ageSeconds == null) colors.primary else colors.outline).padding(horizontal = 5.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
