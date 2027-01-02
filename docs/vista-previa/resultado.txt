@@ -1,0 +1,4 @@
+Pruebas: 178, fallas: 0, errores: 0
+BUILD SUCCESSFUL in 3m 4s
+86 actionable tasks: 64 executed, 22 from cache
+Sin errores fatales
