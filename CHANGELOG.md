@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.17.0] — 2027-01-02
+### Cambiado
+- Inicio: imagen nueva del Civic, con el aro de luz y los reflejos en el piso. Los faros se encienden al arrancar el motor.
+- Fondo nuevo en toda la app: hexágonos encendidos, haces de luz y piso que refleja. Se adapta a Confort, Sport y de día.
+- El camino de luz bajo el auto sólo aparece cuando el auto se mueve.
+
 ## [0.16.0] — 2026-12-30
 ### Cambiado
 - Inicio: el mapa en vivo reemplaza a la tarjeta del viaje. Muestra la calle donde vas y al tocarlo se abre en grande. El viaje
